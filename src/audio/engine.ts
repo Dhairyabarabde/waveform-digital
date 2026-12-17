@@ -583,12 +583,25 @@ export class AudioEngine {
     if (ctx.setSinkId) await ctx.setSinkId(deviceId === "default" ? "" : deviceId);
   }
 
-  /** tap the final output (after master volume and limiter) for recording */
-  tapOutput(): { stream: MediaStream; release: () => void } {
-    this.ensure();
-    const dest = this.ctx!.createMediaStreamDestination();
-    this.clip.connect(dest);
-    return { stream: dest.stream, release: () => this.clip.disconnect(dest) };
+  /** tap the final stereo output (after master volume and limiter); returns a function that stops it */
+  tapOutput(onData: (l: Float32Array, r: Float32Array) => void): { sampleRate: number; release: () => void } {
+    const ctx = this.ensure();
+    const node = ctx.createScriptProcessor(4096, 2, 2);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    node.onaudioprocess = (e) => onData(new Float32Array(e.inputBuffer.getChannelData(0)), new Float32Array(e.inputBuffer.getChannelData(1)));
+    this.clip.connect(node);
+    node.connect(mute);
+    mute.connect(ctx.destination);
+    return {
+      sampleRate: ctx.sampleRate,
+      release: () => {
+        node.onaudioprocess = null;
+        this.clip.disconnect(node);
+        node.disconnect();
+        mute.disconnect();
+      },
+    };
   }
 
   supportsSink() {

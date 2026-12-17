@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "clsx": "2.1.1",
     "music-metadata": "^13.5.1",
     "react": "19.2.6",

@@ -122,7 +122,7 @@ export function TopBar() {
         <button
           type="button"
           onClick={toggleRecording}
-          title={recording === null ? "Record the mix to a file" : "Stop and save the recording"}
+          title={recording === null ? "Record the mix as an MP3" : "Stop and save the recording"}
           className={cn("btn-press flex h-[28px] items-center gap-2 rounded-[3px] border px-2.5 transition-colors", recording === null ? "border-line bg-[#1a1a1e] hover:border-[#44444c]" : "border-[#ff5a4a] bg-[#ff5a4a1a]")}
         >
           <span className={cn("h-[9px] w-[9px]", recording === null ? "rounded-full bg-[#ff5a4a]" : "wf-pulse rounded-[1px] bg-[#ff5a4a]")} />
