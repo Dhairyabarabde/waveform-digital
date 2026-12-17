@@ -1,0 +1,151 @@
+import { useMemo, useRef, useState } from "react";
+import type { DeckId, LibraryItem } from "../types";
+import { importFiles, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
+import { useStore } from "../store";
+import { fmtDuration } from "../utils/format";
+import { Btn, Cap, DECK_COLORS } from "./ui";
+
+function Row({ item, loadedOn }: { item: LibraryItem; loadedOn: DeckId[] }) {
+  const busy = item.status === "queued" || item.status === "analysing";
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("application/x-waveform-track", item.id);
+        e.dataTransfer.effectAllowed = "copy";
+      }}
+      className="group grid h-[30px] shrink-0 cursor-grab grid-cols-[1fr_46px_62px_44px_82px] items-center gap-2 border-b border-line2 px-2 hover:bg-[#17171a] active:cursor-grabbing"
+      title="Drag onto a deck to load"
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex w-[10px] shrink-0 flex-col gap-[2px]">
+          {loadedOn.length ? loadedOn.map((d) => <span key={d} className="h-[4px] w-[4px] rounded-full" style={{ background: DECK_COLORS[d] }} />) : <span className="h-[4px] w-[4px]" />}
+        </div>
+        <div className="min-w-0 leading-tight">
+          <div className="truncate text-[11.5px] font-medium text-[#e6e6ea]">{item.title}</div>
+          <div className="truncate text-[9.5px] text-mute">{item.artist ?? item.fileName}</div>
+        </div>
+      </div>
+      <span className="mono text-right text-[10.5px] text-[#b8b8c0]">{fmtDuration(item.duration)}</span>
+      {busy ? (
+        <span className="mono col-span-2 text-center text-[9px] font-bold tracking-[0.1em] text-amber wf-pulse">
+          {item.status === "queued" ? "QUEUED" : `ANALYSING ${Math.round(item.progress * 100)}%`}
+        </span>
+      ) : item.status === "error" ? (
+        <span className="col-span-2 truncate text-[9.5px] text-[#ff7a64]" title={item.error}>
+          {item.error ?? "Error"}
+        </span>
+      ) : (
+        <>
+          <span className="mono text-right text-[10.5px] text-white">
+            {item.bpm ? `${item.bpmUncertain ? "~" : ""}${item.bpm.toFixed(1)}` : "—"}
+          </span>
+          <span className="mono text-right text-[10.5px] text-[#d6d6da]" title={item.keyName ?? ""}>
+            {item.key ? `${item.keyUncertain ? "~" : ""}${item.key}` : "—"}
+          </span>
+        </>
+      )}
+      <div className="flex justify-end gap-1">
+        {([0, 1] as DeckId[]).map((d) => (
+          <Btn key={d} className="h-[20px] w-[22px] !px-0" color={DECK_COLORS[d]} disabled={busy} onClick={() => void loadLibraryTrackToDeck(d, item.id)} title={`Load on deck ${d + 1}`} style={{ color: DECK_COLORS[d] }}>
+            {d + 1}
+          </Btn>
+        ))}
+        <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
+          ✕
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+export function Library() {
+  const items = useStore((s) => s.library);
+  const id0 = useStore((s) => s.decks[0].track?.id ?? null);
+  const id1 = useStore((s) => s.decks[1].track?.id ?? null);
+  const [q, setQ] = useState("");
+  const [over, setOver] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const dirRef = useRef<HTMLInputElement>(null);
+
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    if (!t) return items;
+    return items.filter((i) => `${i.title} ${i.artist ?? ""} ${i.fileName} ${i.key ?? ""} ${i.keyName ?? ""} ${i.bpm ? Math.round(i.bpm) : ""}`.toLowerCase().includes(t));
+  }, [items, q]);
+
+  return (
+    <div
+      className="panel relative flex min-h-0 flex-col"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(false);
+        importFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <input ref={fileRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={(e) => { importFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+      <input
+        ref={dirRef}
+        type="file"
+        multiple
+        className="hidden"
+        {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+        onChange={(e) => {
+          importFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+      <div className="flex items-center gap-2 border-b border-line2 px-2.5 py-2">
+        <Cap className="!text-[#d6d6da]">Library</Cap>
+        <span className="mono text-[10px] text-dim">{items.length}</span>
+        <div className="relative ml-1 flex-1">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search title, artist, key, BPM…"
+            className="h-[24px] w-full rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none placeholder:text-dim focus:border-amber/60"
+          />
+        </div>
+        <Btn className="h-[24px]" onClick={() => fileRef.current?.click()} title="Import audio files">
+          + Import
+        </Btn>
+        <Btn className="h-[24px]" onClick={() => dirRef.current?.click()} title="Import a whole folder">
+          Folder
+        </Btn>
+      </div>
+      <div className="grid shrink-0 grid-cols-[1fr_46px_62px_44px_82px] gap-2 border-b border-line2 px-2 py-1">
+        <span className="cap pl-[16px]">Recently imported</span>
+        <span className="cap text-right">Time</span>
+        <span className="cap text-right">BPM</span>
+        <span className="cap text-right">Key</span>
+        <span />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {shown.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
+            <div className="text-[12px] font-semibold text-[#c9c9cf]">{items.length ? "No tracks match your search." : "Your library is empty."}</div>
+            <div className="text-[10.5px] text-dim">{items.length ? "Try a different title, artist, key or BPM." : "Drop audio files here or use Import. Tracks are stored privately in this browser."}</div>
+          </div>
+        ) : (
+          shown.map((it) => <Row key={it.id} item={it} loadedOn={([0, 1] as DeckId[]).filter((d) => (d === 0 ? id0 : id1) === it.id)} />)
+        )}
+      </div>
+      {over && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[6px] border-2 border-dashed border-amber/70 bg-black/70 text-[12px] font-bold tracking-[0.18em] text-amber">
+          DROP TO IMPORT INTO LIBRARY
+        </div>
+      )}
+    </div>
+  );
+}

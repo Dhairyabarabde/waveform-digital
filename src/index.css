@@ -1,0 +1,429 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #09090a;
+  --color-panel: #111113;
+  --color-panel2: #16161a;
+  --color-well: #0c0c0e;
+  --color-line: #2a2a2f;
+  --color-line2: #1e1e22;
+  --color-mute: #8c8c95;
+  --color-dim: #5a5a63;
+  --color-amber: #ff9d2e;
+  --color-deck1: #ff9a2e;
+  --color-deck2: #5ccbe6;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #060607;
+  color: #ececee;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input[type="text"],
+input[type="search"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cap {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-mute);
+  font-weight: 600;
+}
+
+.panel {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line2);
+  border-radius: 6px;
+}
+
+/* thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2c2c32;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a42;
+}
+
+/* range input */
+input[type="range"].wf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  width: 100%;
+  cursor: pointer;
+}
+input[type="range"].wf-range::-webkit-slider-runnable-track {
+  height: 3px;
+  background: #2c2c32;
+  border-radius: 2px;
+}
+input[type="range"].wf-range::-moz-range-track {
+  height: 3px;
+  background: #2c2c32;
+  border-radius: 2px;
+}
+input[type="range"].wf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 14px;
+  width: 8px;
+  border-radius: 2px;
+  margin-top: -5.5px;
+  background: linear-gradient(#e8e8ea, #a9a9b0);
+  border: 1px solid #000;
+  box-shadow: 0 0 0 1px #3c3c44, 0 0 0 2px #1a1a1d;
+}
+input[type="range"].wf-range::-moz-range-thumb {
+  height: 14px;
+  width: 8px;
+  border-radius: 2px;
+  background: linear-gradient(#e8e8ea, #a9a9b0);
+  border: 1px solid #000;
+}
+input[type="range"].wf-range:focus {
+  outline: none;
+}
+
+@keyframes wf-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes wf-stripes {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 24px 0;
+  }
+}
+@keyframes wf-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.wf-pulse {
+  animation: wf-pulse 1.1s ease-in-out infinite;
+}
+.wf-stripes {
+  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.12) 0 8px, transparent 8px 16px);
+  background-size: 24px 100%;
+  animation: wf-stripes 0.7s linear infinite;
+}
+.wf-in {
+  animation: wf-in 0.25s ease-out both;
+}
+
+.btn-press:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(1.25);
+}
+
+/* Responsive WAVEFORM workspace: no scaled 1680x940 canvas. */
+.wf-stage {
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+.wf-workspace {
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+.wf-deck-row,
+.wf-lower-row {
+  min-width: 0;
+}
+.wf-deck-row > div,
+.wf-lower-row > .panel {
+  min-width: 0;
+}
+.wf-deck-panel {
+  width: 100%;
+}
+.wf-track-header,
+.wf-deck-loaded,
+.wf-track-meta,
+.wf-track-stats,
+.wf-deck-controls,
+.wf-deck-center {
+  min-width: 0;
+}
+.wf-track-meta .truncate,
+.wf-library-item-row .truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-library-item-row {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 46px 62px 44px 82px !important;
+}
+.wf-library-item-row > :first-child,
+.wf-library-item-row > :first-child > :last-child {
+  min-width: 0;
+}
+.wf-library-track-list {
+  scrollbar-gutter: stable;
+}
+.wf-library-expanded {
+  position: fixed !important;
+  z-index: 60 !important;
+  inset: 54px 12px 12px !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #0b0b0d !important;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 78%), 0 20px 80px #000 !important;
+}
+.wf-library-expanded .wf-library-columns {
+  grid-template-columns: minmax(0, 1fr) 52px 62px 48px 86px;
+}
+.wf-library-expanded .wf-library-track-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+/* Full three-column decks on wide displays. The library gets a genuinely usable row. */
+@media (min-width: 1280px) and (min-height: 700px) {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+  .wf-stage,
+  .wf-workspace {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .wf-workspace > header {
+    flex: 0 0 46px;
+  }
+  .wf-deck-row {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 350px) minmax(0, 1fr);
+    flex: 0 0 clamp(286px, 36vh, 348px);
+    height: clamp(286px, 36vh, 348px);
+  }
+  .wf-deck-row > div {
+    height: 100%;
+    min-height: 0;
+  }
+  .wf-deck-row > div > .wf-deck-panel {
+    height: 100%;
+  }
+  .wf-wave-row {
+    flex: 1 1 0;
+    min-height: 120px;
+  }
+  .wf-wave-row > .panel {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .wf-lower-row {
+    grid-template-columns: minmax(220px, .9fr) minmax(250px, .95fr) minmax(360px, 1.2fr);
+    flex: 0 0 clamp(220px, 28vh, 282px);
+    height: clamp(220px, 28vh, 282px);
+  }
+  .wf-lower-row > .panel {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+/* Medium widths use full-width decks/mixer instead of squeezing deck controls. */
+@media (max-width: 1279px), (max-height: 699px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .wf-stage,
+  .wf-workspace {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .wf-workspace {
+    padding-bottom: 18px;
+  }
+  .wf-deck-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    height: auto;
+    flex: 0 0 auto;
+  }
+  .wf-deck-row > div {
+    min-height: 330px;
+  }
+  .wf-deck-row > div:first-child { order: 1; }
+  .wf-deck-row > div:last-child { order: 2; }
+  .wf-deck-row > .wf-mixer-cell {
+    order: 3;
+    grid-column: 1;
+    min-height: 230px;
+  }
+  .wf-wave-row {
+    flex: 0 0 auto;
+    min-height: 280px;
+  }
+  .wf-wave-row > .panel {
+    flex: 1 1 140px;
+    min-height: 130px;
+  }
+  .wf-lower-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-rows: minmax(220px, auto);
+    height: auto;
+    flex: 0 0 auto;
+  }
+  .wf-lower-row > :nth-child(3) {
+    grid-column: 1 / -1;
+    min-height: 285px;
+  }
+}
+
+@media (max-width: 760px) {
+  .wf-workspace {
+    gap: 7px;
+    padding: 6px;
+  }
+  .wf-workspace > header {
+    min-width: 0;
+  }
+  .wf-deck-row {
+    gap: 7px;
+  }
+  .wf-deck-row > div {
+    min-height: 320px;
+  }
+  .wf-deck-row > .wf-mixer-cell {
+    min-height: 270px;
+  }
+  .wf-deck-panel {
+    padding: 8px !important;
+  }
+  .wf-deck-loaded {
+    gap: 8px;
+  }
+  .wf-deck-art {
+    width: 64px !important;
+    height: 64px !important;
+    flex-basis: 64px !important;
+  }
+  .wf-track-stats {
+    gap: 7px !important;
+    padding-right: 0 !important;
+  }
+  .wf-stat-bpm { width: 64px !important; }
+  .wf-stat-key { width: 48px !important; }
+  .wf-stat-energy { width: 45px !important; }
+  .wf-stat-bpm > .mono,
+  .wf-stat-key > .mono,
+  .wf-stat-energy > .mono {
+    font-size: 21px !important;
+  }
+  .wf-deck-controls {
+    gap: 8px;
+  }
+  .wf-pitch-strip {
+    width: 68px !important;
+  }
+  .wf-wave-row {
+    min-height: 270px;
+    gap: 7px;
+  }
+  .wf-wave-row > .panel {
+    min-height: 125px;
+  }
+  .wf-lower-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(210px, auto);
+    gap: 7px;
+  }
+  .wf-lower-row > :nth-child(3) {
+    grid-column: auto;
+    min-height: 320px;
+  }
+  .wf-library-expanded {
+    inset: 6px !important;
+  }
+  .wf-library-expanded .wf-library-columns {
+    grid-template-columns: minmax(0, 1fr) 42px 48px 38px 78px;
+  }
+}
+
+@media (max-width: 520px) {
+  .wf-deck-jog .wf-jog-wheel,
+  .wf-deck-jog canvas,
+  .wf-deck-jog svg {
+    max-width: 126px;
+    max-height: 126px;
+  }
+  .wf-track-stats { gap: 5px !important; }
+  .wf-stat-bpm { width: 58px !important; }
+  .wf-stat-key { width: 43px !important; }
+  .wf-stat-energy { width: 39px !important; }
+  .wf-library-item-row {
+    grid-template-columns: minmax(0, 1fr) 40px 44px 38px 72px !important;
+    gap: 4px !important;
+  }
+}
