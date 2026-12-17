@@ -37,6 +37,7 @@ function Stage({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const [libraryOpen, setLibraryOpen] = useState(false);
   useEffect(() => {
     initBindings();
     void loadLibrary();
@@ -54,19 +55,22 @@ export default function App() {
     <Stage>
       <div className="flex h-full w-full flex-col gap-2 p-2">
         <TopBar />
-        <div className="grid h-[348px] shrink-0 grid-cols-[1fr_420px_1fr] gap-2">
+        <div className="grid h-[348px] shrink-0 grid-cols-[minmax(0,1fr)_420px_minmax(0,1fr)] gap-2">
           <Deck id={0} />
           <Mixer />
           <Deck id={1} />
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <WaveformPanel id={0} />
-          <WaveformPanel id={1} />
-        </div>
-        <div className="grid h-[218px] shrink-0 grid-cols-[560px_470px_1fr] gap-2">
+        {/* when the library is expanded it takes the right column all the way up to the decks */}
+        <div className="grid min-h-0 flex-1 grid-cols-[560px_470px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_218px] gap-2">
+          <div className={`row-start-1 flex min-h-0 min-w-0 flex-col gap-2 ${libraryOpen ? "col-span-2" : "col-span-3"}`}>
+            <WaveformPanel id={0} />
+            <WaveformPanel id={1} />
+          </div>
           <AutomixPanel />
           <TransitionControls />
-          <Library />
+          <div className={`col-start-3 grid min-h-0 min-w-0 ${libraryOpen ? "row-span-2 row-start-1" : "row-start-2"}`}>
+            <Library expanded={libraryOpen} onToggle={() => setLibraryOpen((v) => !v)} />
+          </div>
         </div>
       </div>
       <SettingsModal />

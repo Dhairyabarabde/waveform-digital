@@ -24,7 +24,7 @@ import { fmtBytes, fmtDuration, fmtTime } from "../utils/format";
 import { Fader } from "./controls";
 import { DeckKnob } from "./DeckKnob";
 import { JogWheel } from "./JogWheel";
-import { Btn, Cap, Chip, DECK_COLORS, RafText } from "./ui";
+import { Btn, Cap, Chip, DECK_COLORS, Marquee, RafText } from "./ui";
 
 const RANGES = [6, 10, 16, 25, 50];
 const LOOPS: [number, string][] = [
@@ -168,18 +168,11 @@ export function Deck({ id }: { id: DeckId }) {
             </div>
             <div className="flex min-w-0 flex-1 flex-col justify-between">
               <div className="min-w-0">
-                <div className="truncate text-[16px] font-bold leading-tight text-white" title={t.title}>
-                  {t.title}
-                </div>
-                <div className="truncate text-[11.5px] text-[#a8a8b0]">
-                  {t.artist ?? <span className="text-dim">Unknown artist</span>}
-                  {t.album && <span className="text-dim"> · {t.album}</span>}
-                </div>
-                <div className="truncate text-[9.5px] text-dim" title={t.fileName}>
-                  {t.fileName}
-                </div>
+                <Marquee text={t.title} className="text-[16px] font-bold leading-tight text-white" />
+                <Marquee text={[t.artist ?? "Unknown artist", t.album].filter(Boolean).join(" · ")} className="text-[11.5px] text-[#a8a8b0]" />
+                <Marquee text={t.fileName} className="text-[9.5px] text-dim" />
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex h-[15px] items-center gap-1 overflow-hidden whitespace-nowrap">
                 <Chip tone="amber">{t.format}</Chip>
                 <Chip>{t.sampleRate ? `${(t.sampleRate / 1000).toFixed(t.sampleRate % 1000 ? 1 : 0)} kHz` : "— kHz"}</Chip>
                 {t.bitrate ? <Chip>{Math.round(t.bitrate / 1000)} kbps</Chip> : null}

@@ -59,7 +59,7 @@ function Row({ item, loadedOn }: { item: LibraryItem; loadedOn: DeckId[] }) {
   );
 }
 
-export function Library() {
+export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const items = useStore((s) => s.library);
   const id0 = useStore((s) => s.decks[0].track?.id ?? null);
   const id1 = useStore((s) => s.decks[1].track?.id ?? null);
@@ -122,6 +122,9 @@ export function Library() {
         </Btn>
         <Btn className="h-[24px]" onClick={() => dirRef.current?.click()} title="Import a whole folder">
           Folder
+        </Btn>
+        <Btn className="h-[24px]" active={expanded} onClick={onToggle} title={expanded ? "Shrink the library" : "Expand the library up to the decks"}>
+          {expanded ? "▼ Shrink" : "▲ Expand"}
         </Btn>
       </div>
       <div className="grid shrink-0 grid-cols-[1fr_46px_62px_44px_82px] gap-2 border-b border-line2 px-2 py-1">

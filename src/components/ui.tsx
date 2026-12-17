@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { cn } from "../utils/cn";
 
 export const DECK_COLORS = ["#ff9a2e", "#5ccbe6"] as const;
@@ -101,4 +101,34 @@ export function RafText({ get, className }: { get: () => string; className?: str
     return () => cancelAnimationFrame(raf);
   }, [get]);
   return <span ref={ref} className={className} />;
+}
+
+/** Single-line text that slides back and forth when it is too long for its box. */
+export function Marquee({ text, className = "", title }: { text: string; className?: string; title?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const b = box.current;
+    const i = inner.current;
+    if (!b || !i) return;
+    const measure = () => setShift(Math.max(0, i.offsetWidth - b.clientWidth));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(b);
+    ro.observe(i);
+    return () => ro.disconnect();
+  }, [text]);
+  return (
+    <div ref={box} className={`overflow-hidden whitespace-nowrap ${className}`} title={title ?? text}>
+      <span
+        key={text}
+        ref={inner}
+        className={`inline-block ${shift ? "wf-marquee" : ""}`}
+        style={shift ? ({ "--shift": `-${shift}px`, animationDuration: `${4 + shift / 25}s` } as CSSProperties) : undefined}
+      >
+        {text}
+      </span>
+    </div>
+  );
 }
