@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { automation, STYLES } from "../audio/automix";
 import { crossfaderGains } from "../audio/engine";
-import { useStore, type State } from "../store";
+import { advise } from "../audio/advisor";
+import { setAutomixSettings, setSettings, useStore, type State } from "../store";
 import { fitCanvas } from "../utils/canvas";
 import { fmtTime } from "../utils/format";
-import { Cap, Led } from "./ui";
+import { Btn, Cap, Led } from "./ui";
 
 type Tone = "ok" | "busy" | "idle" | "err";
 
@@ -165,7 +166,33 @@ function CurveView() {
   return <canvas ref={ref} className="h-[74px] w-full rounded-[3px] border border-line2" />;
 }
 
+function Suggestion() {
+  const decks = useStore((s) => s.decks);
+  const am = useStore((s) => s.automix);
+  const maxTempo = useStore((s) => s.settings.maxTempo);
+  const out = decks[1].playing && !decks[0].playing ? 1 : 0;
+  const a = decks[out].analysis;
+  const b = decks[1 - out].analysis;
+  if (!a || !b) return <span className="text-dim">Load two songs to get a recommended mode, length and tempo limit.</span>;
+  const r = advise(a, b, 1 + decks[out].pitch / 100);
+  const applied = am.style === r.style && am.beatMatch === r.beatMatch && (r.style === "quick" || am.lengthSec === r.lengthSec) && (r.maxTempo === null || maxTempo === r.maxTempo);
+  const apply = () => {
+    setAutomixSettings({ style: r.style, beatMatch: r.beatMatch, lengthSec: r.lengthSec });
+    if (r.maxTempo !== null) setSettings({ maxTempo: r.maxTempo });
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="text-[10.5px] font-semibold text-white">{r.summary}</div>
+      <div>{r.reason}</div>
+      <Btn className="h-[20px]" active={applied} onClick={apply} title="Set the transition controls to this recommendation">
+        {applied ? "✓ Applied" : "Apply"}
+      </Btn>
+    </div>
+  );
+}
+
 export function AutomixPanel() {
+  const [tab, setTab] = useState<"suggest" | "why">("suggest");
   const enabled = useStore((s) => s.automix.enabled);
   const phase = useStore((s) => s.runtime.phase);
   const paused = useStore((s) => s.runtime.paused);
@@ -205,9 +232,18 @@ export function AutomixPanel() {
         <div className="flex w-[178px] shrink-0 flex-col gap-1.5">
           <Cap>Fade curve · low-end swap</Cap>
           <CurveView />
-          <Cap>Why this transition</Cap>
+          <div className="flex gap-1">
+            <Btn className="h-[18px] flex-1 !text-[9px]" active={tab === "suggest"} onClick={() => setTab("suggest")}>
+              Suggested
+            </Btn>
+            <Btn className="h-[18px] flex-1 !text-[9px]" active={tab === "why"} onClick={() => setTab("why")}>
+              Why
+            </Btn>
+          </div>
           <div className="min-h-0 flex-1 overflow-hidden text-[9.5px] leading-snug text-mute">
-            {enabled && plan ? (
+            {tab === "suggest" ? (
+              <Suggestion />
+            ) : enabled && plan ? (
               <>
                 {plan.notes.slice(0, 4).map((n, i) => (
                   <div key={i} className="mb-[2px] flex gap-1">

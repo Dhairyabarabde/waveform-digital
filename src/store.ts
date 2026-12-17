@@ -35,6 +35,7 @@ export function emptyDeck(pitchRange = 8): DeckState {
 
 const SETTINGS_KEY = "waveform.settings.v1";
 const AUTOMIX_KEY = "waveform.automix.v1";
+const QUEUE_KEY = "waveform.queue.v1";
 
 const defaultSettings: AppSettings = {
   crossfaderCurve: "smooth",
@@ -93,6 +94,8 @@ export interface State {
   runtime: AutomixRuntime;
   settings: AppSettings;
   library: LibraryItem[];
+  /** library ids waiting to be played, first = next */
+  queue: string[];
   /** beats visible in the scrolling waveforms */
   zoom: number;
   toasts: Toast[];
@@ -113,6 +116,7 @@ export const useStore = create<State>(() => ({
   runtime: initialRuntime,
   settings: savedSettings,
   library: [],
+  queue: load<{ ids: string[] }>(QUEUE_KEY, { ids: [] }).ids,
   zoom: 16,
   toasts: [],
   audioState: "idle",
@@ -124,6 +128,7 @@ useStore.subscribe((s, prev) => {
   try {
     if (s.settings !== prev.settings) localStorage.setItem(SETTINGS_KEY, JSON.stringify(s.settings));
     if (s.automix !== prev.automix) localStorage.setItem(AUTOMIX_KEY, JSON.stringify(s.automix));
+    if (s.queue !== prev.queue) localStorage.setItem(QUEUE_KEY, JSON.stringify({ ids: s.queue }));
   } catch {
     /* storage unavailable */
   }

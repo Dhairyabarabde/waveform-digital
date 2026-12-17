@@ -2,6 +2,7 @@ import type { DeckId } from "../types";
 import { getState, patchDeck, useStore, type State } from "../store";
 import { crossfaderGains, eqKnobToDb, engine, type MixerParams } from "./engine";
 import { dbToGain } from "./grid";
+import { autoPreload } from "../queue";
 import { automixTick } from "./runtime";
 import { syncTick } from "./sync";
 
@@ -66,6 +67,7 @@ export function initBindings() {
         syncTick(performance.now());
         automixTick();
       } else automixTick();
+      autoPreload();
     } catch (e) {
       console.error("[waveform] tick error", e);
     } finally {

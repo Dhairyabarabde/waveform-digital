@@ -133,7 +133,7 @@ export function importFiles(files: File[]): number {
 
 export async function removeFromLibrary(id: string) {
   pendingFiles.delete(id);
-  useStore.setState((s) => ({ library: s.library.filter((i) => i.id !== id) }));
+  useStore.setState((s) => ({ library: s.library.filter((i) => i.id !== id), queue: s.queue.filter((q) => q !== id) }));
   await db.remove(id);
 }
 
@@ -225,6 +225,7 @@ export async function loadLibraryTrackToDeck(id: DeckId, trackId: string) {
     toast("The original file is no longer stored in this browser.", "error");
     return;
   }
+  useStore.setState((s) => ({ queue: s.queue.filter((q) => q !== trackId) }));
   await loadBlobToDeck(id, blob, item.fileName, trackId);
 }
 

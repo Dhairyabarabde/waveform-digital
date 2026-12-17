@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from "react";
 import type { DeckId, LibraryItem } from "../types";
 import { importFiles, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
 import { useStore } from "../store";
+import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
 import { fmtDuration } from "../utils/format";
 import { Btn, Cap, DECK_COLORS } from "./ui";
 
-function Row({ item, loadedOn }: { item: LibraryItem; loadedOn: DeckId[] }) {
+function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loadedOn: DeckId[]; position: number; inQueueView: boolean }) {
   const busy = item.status === "queued" || item.status === "analysing";
   return (
     <div
@@ -14,15 +15,25 @@ function Row({ item, loadedOn }: { item: LibraryItem; loadedOn: DeckId[] }) {
         e.dataTransfer.setData("application/x-waveform-track", item.id);
         e.dataTransfer.effectAllowed = "copy";
       }}
-      className="group grid h-[30px] shrink-0 cursor-grab grid-cols-[1fr_46px_62px_44px_82px] items-center gap-2 border-b border-line2 px-2 hover:bg-[#17171a] active:cursor-grabbing"
-      title="Drag onto a deck to load"
+      onDragOver={(e) => {
+        if (inQueueView && e.dataTransfer.types.includes("application/x-waveform-track")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const from = e.dataTransfer.getData("application/x-waveform-track");
+        if (inQueueView && from) moveQueued(from, item.id);
+      }}
+      className="group grid h-[30px] shrink-0 cursor-grab grid-cols-[minmax(0,1fr)_46px_62px_44px_108px] items-center gap-2 border-b border-line2 px-2 hover:bg-[#17171a] active:cursor-grabbing"
+      title={inQueueView ? "Drag to reorder, or onto a deck to load" : "Drag onto a deck to load"}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="flex w-[10px] shrink-0 flex-col gap-[2px]">
           {loadedOn.length ? loadedOn.map((d) => <span key={d} className="h-[4px] w-[4px] rounded-full" style={{ background: DECK_COLORS[d] }} />) : <span className="h-[4px] w-[4px]" />}
         </div>
         <div className="min-w-0 leading-tight">
-          <div className="truncate text-[11.5px] font-medium text-[#e6e6ea]">{item.title}</div>
+          <div className="truncate text-[11.5px] font-medium text-[#e6e6ea]">
+            {inQueueView && <span className="mono mr-1 text-amber">{position + 1}.</span>}
+            {item.title}
+          </div>
           <div className="truncate text-[9.5px] text-mute">{item.artist ?? item.fileName}</div>
         </div>
       </div>
@@ -46,6 +57,9 @@ function Row({ item, loadedOn }: { item: LibraryItem; loadedOn: DeckId[] }) {
         </>
       )}
       <div className="flex justify-end gap-1">
+        <Btn className="h-[20px] w-[22px] !px-0" active={position >= 0} onClick={() => toggleQueued(item.id)} title={position >= 0 ? "Remove from Up Next" : "Add to Up Next"}>
+          {position >= 0 ? "−" : "+"}
+        </Btn>
         {([0, 1] as DeckId[]).map((d) => (
           <Btn key={d} className="h-[20px] w-[22px] !px-0" color={DECK_COLORS[d]} disabled={busy} onClick={() => void loadLibraryTrackToDeck(d, item.id)} title={`Load on deck ${d + 1}`} style={{ color: DECK_COLORS[d] }}>
             {d + 1}
@@ -64,15 +78,18 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
   const id0 = useStore((s) => s.decks[0].track?.id ?? null);
   const id1 = useStore((s) => s.decks[1].track?.id ?? null);
   const [q, setQ] = useState("");
+  const queue = useStore((s) => s.queue);
+  const [view, setView] = useState<"all" | "queue">("all");
   const [over, setOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return items;
-    return items.filter((i) => `${i.title} ${i.artist ?? ""} ${i.fileName} ${i.key ?? ""} ${i.keyName ?? ""} ${i.bpm ? Math.round(i.bpm) : ""}`.toLowerCase().includes(t));
-  }, [items, q]);
+    const list = view === "all" ? items : queue.map((id) => items.find((i) => i.id === id)).filter((i): i is LibraryItem => !!i);
+    if (!t) return list;
+    return list.filter((i) => `${i.title} ${i.artist ?? ""} ${i.fileName} ${i.key ?? ""} ${i.keyName ?? ""} ${i.bpm ? Math.round(i.bpm) : ""}`.toLowerCase().includes(t));
+  }, [items, q, queue, view]);
 
   return (
     <div
@@ -127,8 +144,30 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
           {expanded ? "▼ Shrink" : "▲ Expand"}
         </Btn>
       </div>
-      <div className="grid shrink-0 grid-cols-[1fr_46px_62px_44px_82px] gap-2 border-b border-line2 px-2 py-1">
-        <span className="cap pl-[16px]">Recently imported</span>
+      <div className="flex items-center gap-1 border-b border-line2 px-2 py-1">
+        <Btn className="h-[20px]" active={view === "all"} onClick={() => setView("all")}>
+          All songs
+        </Btn>
+        <Btn className="h-[20px]" active={view === "queue"} onClick={() => setView("queue")}>
+          Up next ({queue.length})
+        </Btn>
+        <div className="flex-1" />
+        <Btn
+          className="h-[20px]"
+          onClick={() => {
+            autoArrange();
+            setView("queue");
+          }}
+          title="Order Up Next (or the whole library) from slowest to fastest"
+        >
+          Auto-arrange
+        </Btn>
+        <Btn className="h-[20px]" color="#58d69b" active={queue.length > 0} onClick={() => void preloadNext()} title="Load the next queued song onto the free deck">
+          Pre-load next song
+        </Btn>
+      </div>
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_46px_62px_44px_108px] gap-2 border-b border-line2 px-2 py-1">
+        <span className="cap pl-[16px]">{view === "all" ? "Recently imported" : "Play order"}</span>
         <span className="cap text-right">Time</span>
         <span className="cap text-right">BPM</span>
         <span className="cap text-right">Key</span>
@@ -137,11 +176,11 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
-            <div className="text-[12px] font-semibold text-[#c9c9cf]">{items.length ? "No tracks match your search." : "Your library is empty."}</div>
-            <div className="text-[10.5px] text-dim">{items.length ? "Try a different title, artist, key or BPM." : "Drop audio files here or use Import. Tracks are stored privately in this browser."}</div>
+            <div className="text-[12px] font-semibold text-[#c9c9cf]">{view === "queue" && !queue.length ? "Nothing queued yet." : items.length ? "No tracks match your search." : "Your library is empty."}</div>
+            <div className="text-[10.5px] text-dim">{view === "queue" && !queue.length ? "Press + on a song, or Auto-arrange to queue the whole library." : items.length ? "Try a different title, artist, key or BPM." : "Drop audio files here or use Import. Tracks are stored privately in this browser."}</div>
           </div>
         ) : (
-          shown.map((it) => <Row key={it.id} item={it} loadedOn={([0, 1] as DeckId[]).filter((d) => (d === 0 ? id0 : id1) === it.id)} />)
+          shown.map((it) => <Row key={it.id} inQueueView={view === "queue"} position={queue.indexOf(it.id)} item={it} loadedOn={([0, 1] as DeckId[]).filter((d) => (d === 0 ? id0 : id1) === it.id)} />)
         )}
       </div>
       {over && (
