@@ -49,11 +49,13 @@ export function advise(out: TrackAnalysis, inn: TrackAnalysis, outRate: number):
   if (out.bpmConfidence < 0.25 || inn.bpmConfidence < 0.25)
     return { style: "smooth", lengthSec: 8, maxTempo: null, beatMatch: false, summary: "Smooth Blend · 8 s · no beat match", reason: "The beat is unclear in one song, so keep the overlap short." };
   if (gap > 6)
-    return { style: "quick", lengthSec: 4, maxTempo: null, beatMatch: false, summary: "Quick Cut · 1 bar · keep tempo", reason: `Tempo gap ${gap.toFixed(1)}% is too big to stretch.` };
+    return { style: "echo", lengthSec: bars(4), maxTempo: null, beatMatch: false, summary: "Echo Out · 4 bars · keep tempo", reason: `Tempo gap ${gap.toFixed(1)}% is too big to stretch.` };
   const maxTempo = gap <= 3 ? 3 : 6;
   const tail = `±${maxTempo}%`;
   const clash = !!out.key && !!inn.key && !out.key.uncertain && !inn.key.uncertain && camelotDistance(out.key.camelot, inn.key.camelot) > 1;
-  const builds = inn.energy >= out.energy + 2 && inn.events.some((e) => e.type === "drop" || e.type === "build");
+  if (!clash && inn.energy >= out.energy && inn.events.some((e) => e.type === "drop"))
+    return { style: "drop", lengthSec: bars(16), maxTempo, beatMatch: true, summary: `Drop Swap · 16 bars · ${tail}`, reason: "The next song has a drop to land on." };
+  const builds = inn.energy >= out.energy + 2 && inn.events.some((e) => e.type === "build");
   if (builds)
     return { style: "energy", lengthSec: bars(8), maxTempo, beatMatch: true, summary: `Energy Build · 8 bars · ${tail}`, reason: "The next song is stronger and has a build or drop." };
   if (gap <= 3 && !clash)

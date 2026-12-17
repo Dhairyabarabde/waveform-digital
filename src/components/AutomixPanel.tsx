@@ -3,7 +3,8 @@ import { useShallow } from "zustand/react/shallow";
 import { automation, STYLES } from "../audio/automix";
 import { crossfaderGains } from "../audio/engine";
 import { advise } from "../audio/advisor";
-import { setAutomixSettings, setSettings, useStore, type State } from "../store";
+import { applyAdvice } from "../queue";
+import { setAutomixSettings, useStore, type State } from "../store";
 import { fitCanvas } from "../utils/canvas";
 import { fmtTime } from "../utils/format";
 import { Btn, Cap, Led } from "./ui";
@@ -176,17 +177,19 @@ function Suggestion() {
   if (!a || !b) return <span className="text-dim">Load two songs to get a recommended mode, length and tempo limit.</span>;
   const r = advise(a, b, 1 + decks[out].pitch / 100);
   const applied = am.style === r.style && am.beatMatch === r.beatMatch && (r.style === "quick" || am.lengthSec === r.lengthSec) && (r.maxTempo === null || maxTempo === r.maxTempo);
-  const apply = () => {
-    setAutomixSettings({ style: r.style, beatMatch: r.beatMatch, lengthSec: r.lengthSec });
-    if (r.maxTempo !== null) setSettings({ maxTempo: r.maxTempo });
-  };
+  const apply = () => applyAdvice(r);
   return (
     <div className="flex flex-col gap-1">
       <div className="text-[10.5px] font-semibold text-white">{r.summary}</div>
       <div>{r.reason}</div>
-      <Btn className="h-[20px]" active={applied} onClick={apply} title="Set the transition controls to this recommendation">
-        {applied ? "✓ Applied" : "Apply"}
-      </Btn>
+      <div className="flex gap-1">
+        <Btn className="h-[20px] flex-1" active={applied} onClick={apply} title="Set the transition controls to this recommendation">
+          {applied ? "✓ Applied" : "Apply"}
+        </Btn>
+        <Btn className="h-[20px] flex-1" active={am.autoStyle} onClick={() => setAutomixSettings({ autoStyle: !am.autoStyle })} title="Let automix apply the suggestion before every transition">
+          Auto {am.autoStyle ? "on" : "off"}
+        </Btn>
+      </div>
     </div>
   );
 }

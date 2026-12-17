@@ -1,8 +1,8 @@
 /** "Up next" queue: ordering, pre-loading the next song and auto-arranging. */
 import type { DeckId, LibraryItem } from "./types";
 import { loadLibraryTrackToDeck, seekDeck } from "./actions";
-import { arrange } from "./audio/advisor";
-import { getState, toast, useStore } from "./store";
+import { advise, arrange, type Advice } from "./audio/advisor";
+import { getState, setAutomixSettings, setSettings, toast, useStore } from "./store";
 
 const setQueue = (queue: string[]) => useStore.setState({ queue });
 
@@ -21,17 +21,21 @@ export function moveQueued(id: string, beforeId: string) {
   setQueue(next);
 }
 
-export function autoArrange() {
+export function autoArrange(only?: string[]) {
   const s = getState();
   const onDeck = s.decks.map((d) => d.track?.id);
   const byId = new Map(s.library.map((i) => [i.id, i]));
   // arrange the queue, or the whole library when nothing is queued yet
-  const source = s.queue.length ? s.queue.map((id) => byId.get(id)) : s.library.filter((i) => !onDeck.includes(i.id));
+  const source = only
+    ? only.filter((id) => !onDeck.includes(id)).map((id) => byId.get(id))
+    : s.queue.length
+      ? s.queue.map((id) => byId.get(id))
+      : s.library.filter((i) => !onDeck.includes(i.id) && (!s.folder || s.folderOf[i.id] === s.folder));
   const items = source.filter((i): i is LibraryItem => !!i && i.status === "ready");
   if (!items.length) return toast("No analysed songs to arrange yet.");
   const live = s.decks.find((d) => d.playing)?.track?.id;
   const ordered = arrange(items, live ? (byId.get(live) ?? null) : null).map((i) => i.id);
-  setQueue([...ordered, ...s.queue.filter((id) => !ordered.includes(id))]);
+  setQueue([...ordered, ...getState().queue.filter((id) => !ordered.includes(id))]);
   toast(`Arranged ${ordered.length} songs, slowest to fastest.`);
 }
 
@@ -88,4 +92,24 @@ export function autoPreload() {
   const other = (1 - live[0]) as DeckId;
   // a failed load is left for the user to see, so it is not retried here
   if (free(other) && s.decks[other].status !== "error") void loadNext(other);
+}
+
+/** with "auto style" on, set the controls to the suggestion before each transition */
+export function autoStyle() {
+  const s = getState();
+  if (!s.automix.enabled || !s.automix.autoStyle) return;
+  if (s.runtime.phase !== "waiting" && s.runtime.phase !== "complete") return;
+  const live = ([0, 1] as DeckId[]).filter((i) => s.decks[i].playing);
+  if (live.length !== 1) return;
+  const out = s.decks[live[0]];
+  const inn = s.decks[1 - live[0]];
+  if (!out.analysis || !inn.analysis || inn.finished) return;
+  applyAdvice(advise(out.analysis, inn.analysis, 1 + out.pitch / 100));
+}
+
+export function applyAdvice(r: Advice) {
+  const s = getState();
+  if (s.automix.style !== r.style || s.automix.beatMatch !== r.beatMatch || s.automix.lengthSec !== r.lengthSec)
+    setAutomixSettings({ style: r.style, beatMatch: r.beatMatch, lengthSec: r.lengthSec });
+  if (r.maxTempo !== null && s.settings.maxTempo !== r.maxTempo) setSettings({ maxTempo: r.maxTempo });
 }

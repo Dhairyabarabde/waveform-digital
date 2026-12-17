@@ -3,6 +3,7 @@ import { engine } from "../audio/engine";
 import { setAutomixEnabled } from "../audio/runtime";
 import { useStore } from "../store";
 import { cn } from "../utils/cn";
+import { toggleRecording } from "../recorder";
 import { Led } from "./ui";
 
 function Logo() {
@@ -45,6 +46,7 @@ export function TopBar() {
   const progress = useStore((s) => s.runtime.progress);
   const audioState = useStore((s) => s.audioState);
   const master = useStore((s) => s.master);
+  const recording = useStore((s) => s.recording);
   const [info, setInfo] = useState(engine.info());
   const [full, setFull] = useState(!!document.fullscreenElement);
 
@@ -116,6 +118,18 @@ export function TopBar() {
             </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={toggleRecording}
+          title={recording === null ? "Record the mix to a file" : "Stop and save the recording"}
+          className={cn("btn-press flex h-[28px] items-center gap-2 rounded-[3px] border px-2.5 transition-colors", recording === null ? "border-line bg-[#1a1a1e] hover:border-[#44444c]" : "border-[#ff5a4a] bg-[#ff5a4a1a]")}
+        >
+          <span className={cn("h-[9px] w-[9px]", recording === null ? "rounded-full bg-[#ff5a4a]" : "wf-pulse rounded-[1px] bg-[#ff5a4a]")} />
+          <span className="mono text-[10.5px] font-bold tracking-[0.1em] text-white">
+            {recording === null ? "REC" : `${String(Math.floor(recording / 60)).padStart(2, "0")}:${String(Math.floor(recording % 60)).padStart(2, "0")}`}
+          </span>
+        </button>
 
         <div className="flex items-center gap-2">
           <span className="cap">Master</span>

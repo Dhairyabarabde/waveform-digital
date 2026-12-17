@@ -22,9 +22,10 @@ interface EqSnap {
   mid: number;
   high: number;
   filter: number;
+  echo: number;
 }
 
-const eqOf = (d: DeckState): EqSnap => ({ low: d.low, mid: d.mid, high: d.high, filter: d.filter });
+const eqOf = (d: DeckState): EqSnap => ({ low: d.low, mid: d.mid, high: d.high, filter: d.filter, echo: d.echo });
 const outSide = (d: DeckId) => (d === 0 ? -1 : 1);
 
 let plan: TransitionPlan | null = null;
@@ -56,9 +57,10 @@ function patchEq(id: DeckId, f: EqSnap) {
     Math.abs(d.low - f.low) > 0.002 ||
     Math.abs(d.mid - f.mid) > 0.002 ||
     Math.abs(d.high - f.high) > 0.002 ||
-    Math.abs(d.filter - f.filter) > 0.002
+    Math.abs(d.filter - f.filter) > 0.002 ||
+    Math.abs(d.echo - f.echo) > 0.002
   )
-    patchDeck(id, { low: f.low, mid: f.mid, high: f.high, filter: f.filter });
+    patchDeck(id, { low: f.low, mid: f.mid, high: f.high, filter: f.filter, echo: f.echo });
 }
 
 function neededRange(pct: number, cur: number) {

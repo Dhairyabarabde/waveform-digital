@@ -28,6 +28,7 @@ export function emptyDeck(pitchRange = 8): DeckState {
     mid: 0.5,
     high: 0.5,
     filter: 0,
+    echo: 0,
     fader: 1,
     loop: { active: false, start: 0, end: 0, beats: null },
   };
@@ -36,6 +37,7 @@ export function emptyDeck(pitchRange = 8): DeckState {
 const SETTINGS_KEY = "waveform.settings.v1";
 const AUTOMIX_KEY = "waveform.automix.v1";
 const QUEUE_KEY = "waveform.queue.v1";
+const FOLDERS_KEY = "waveform.folders.v1";
 
 const defaultSettings: AppSettings = {
   crossfaderCurve: "smooth",
@@ -55,6 +57,7 @@ const defaultAutomix: AutomixSettings = {
   beatMatch: true,
   autoEq: true,
   autoGain: true,
+  autoStyle: false,
 };
 
 function load<T extends object>(key: string, fallback: T): T {
@@ -96,6 +99,13 @@ export interface State {
   library: LibraryItem[];
   /** library ids waiting to be played, first = next */
   queue: string[];
+  /** genre folders, and which folder each track is in */
+  folders: string[];
+  folderOf: Record<string, string>;
+  /** folder shown in the library, "" = all */
+  folder: string;
+  /** seconds recorded so far, null when not recording */
+  recording: number | null;
   /** beats visible in the scrolling waveforms */
   zoom: number;
   toasts: Toast[];
@@ -117,6 +127,9 @@ export const useStore = create<State>(() => ({
   settings: savedSettings,
   library: [],
   queue: load<{ ids: string[] }>(QUEUE_KEY, { ids: [] }).ids,
+  ...load<{ folders: string[]; folderOf: Record<string, string> }>(FOLDERS_KEY, { folders: [], folderOf: {} }),
+  folder: "",
+  recording: null,
   zoom: 16,
   toasts: [],
   audioState: "idle",
@@ -129,6 +142,8 @@ useStore.subscribe((s, prev) => {
     if (s.settings !== prev.settings) localStorage.setItem(SETTINGS_KEY, JSON.stringify(s.settings));
     if (s.automix !== prev.automix) localStorage.setItem(AUTOMIX_KEY, JSON.stringify(s.automix));
     if (s.queue !== prev.queue) localStorage.setItem(QUEUE_KEY, JSON.stringify({ ids: s.queue }));
+    if (s.folders !== prev.folders || s.folderOf !== prev.folderOf)
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify({ folders: s.folders, folderOf: s.folderOf }));
   } catch {
     /* storage unavailable */
   }

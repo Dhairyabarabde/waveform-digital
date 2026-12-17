@@ -26,6 +26,8 @@ export const STYLES: { id: TransitionStyle; label: string; desc: string }[] = [
   { id: "long", label: "Long Blend", desc: "Double-length S-curve blend with filter sweeps." },
   { id: "quick", label: "Quick Cut", desc: "One-bar cut on the downbeat of a phrase boundary." },
   { id: "energy", label: "Energy Build", desc: "Incoming track enters filtered, then drops in at the end." },
+  { id: "drop", label: "Drop Swap", desc: "Build both tracks, then swap exactly on the incoming drop." },
+  { id: "echo", label: "Echo Out", desc: "Outgoing track echoes away as the new one slams in." },
 ];
 
 export interface PlanInput {
@@ -189,6 +191,14 @@ export function planTransition(inp: PlanInput): TransitionPlan {
       }
     }
   }
+  if (inp.style === "drop" && B.bpmConfidence >= 0.2) {
+    // the swap happens three quarters of the way through, so put the drop there
+    const drop = B.events.find((e) => e.type === "drop" && e.time - lenB * 0.75 >= Math.max(0, B.audioStart - 0.25));
+    if (drop) {
+      inStart = Math.max(0, drop.time - lenB * 0.75);
+      notes.push("Swap lands on the incoming drop");
+    } else notes.push("No drop detected – swapping on the beat instead");
+  }
   const eB = meanEnergyDb(B, inStart, inStart + lenB);
 
   // ---------------------------------------------------------------- scoring
@@ -267,6 +277,7 @@ export interface EqFrame {
   mid: number;
   high: number;
   filter: number;
+  echo: number;
 }
 
 export interface AutoFrame {
@@ -276,7 +287,7 @@ export interface AutoFrame {
   inn: EqFrame;
 }
 
-const FLAT: EqFrame = { low: 0.5, mid: 0.5, high: 0.5, filter: 0 };
+const FLAT: EqFrame = { low: 0.5, mid: 0.5, high: 0.5, filter: 0, echo: 0 };
 
 const ramp = (p: number, a: number, b: number) => smoothstep((p - a) / (b - a));
 
@@ -320,6 +331,18 @@ export function automation(style: TransitionStyle, pRaw: number, eq: boolean): A
       inn.low = p < 0.88 ? 0 : lerp(0, 0.5, ramp(p, 0.88, 0.92));
       out.low = p < 0.88 ? 0.5 : lerp(0.5, 0, ramp(p, 0.88, 0.92));
       out.filter = -0.75 * ramp(p, 0.2, 1);
+      break;
+    case "drop":
+      x = p < 0.73 ? 0.45 * ramp(p, 0, 0.35) : lerp(0.45, 1, ramp(p, 0.73, 0.75));
+      inn.low = p < 0.75 ? 0 : 0.5;
+      inn.filter = p < 0.75 ? 0.55 * (1 - ramp(p, 0, 0.75)) : 0;
+      out.low = p < 0.75 ? 0.5 : 0;
+      out.filter = 0.65 * ramp(p, 0.45, 0.75);
+      break;
+    case "echo":
+      x = ramp(p, 0.73, 0.77);
+      out.echo = p < 0.76 ? 0.85 * ramp(p, 0.45, 0.65) : 0;
+      out.low = lerp(0.5, 0.15, ramp(p, 0.55, 0.75));
       break;
   }
   if (!eq) return { x, out: { ...FLAT }, inn: { ...FLAT } };

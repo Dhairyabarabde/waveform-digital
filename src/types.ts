@@ -127,11 +127,13 @@ export interface DeckState {
   mid: number;
   high: number;
   filter: number;
+  /** send level into the beat-synced echo, 0..1 */
+  echo: number;
   fader: number;
   loop: LoopState;
 }
 
-export type TransitionStyle = "smooth" | "beatmatch" | "long" | "quick" | "energy";
+export type TransitionStyle = "smooth" | "beatmatch" | "long" | "quick" | "energy" | "drop" | "echo";
 
 export interface TransitionPlan {
   outDeck: DeckId;
@@ -174,6 +176,8 @@ export interface AutomixSettings {
   beatMatch: boolean;
   autoEq: boolean;
   autoGain: boolean;
+  /** apply the suggested style before every transition */
+  autoStyle: boolean;
 }
 
 export interface AutomixRuntime {

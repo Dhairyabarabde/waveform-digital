@@ -110,9 +110,9 @@ export function TransitionControls() {
           <Cap>Transition style</Cap>
           <span className="truncate pl-3 text-[9.5px] text-mute">{style.desc}</span>
         </div>
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-7 gap-1">
           {STYLES.map((st) => (
-            <Btn key={st.id} className="h-[32px] !px-1" active={am.style === st.id} onClick={() => setAutomixSettings({ style: st.id })} title={st.desc}>
+            <Btn key={st.id} className="h-[32px] !px-0 !tracking-normal" active={am.style === st.id} onClick={() => setAutomixSettings({ style: st.id })} title={st.desc}>
               <span className="flex flex-col items-center text-[9px] leading-[1.15]">
                 {st.label.split(" ").map((w, i) => (
                   <span key={i}>{w}</span>

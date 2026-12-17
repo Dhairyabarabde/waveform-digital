@@ -19,6 +19,8 @@ export interface DeckMix {
   mid: number; // dB
   high: number; // dB
   filter: number; // -1..1
+  echo: number; // send 0..1
+  echoTime: number; // seconds
   fader: number; // linear gain
   xfade: number; // linear gain
 }
@@ -50,6 +52,8 @@ interface DeckCh {
   lp: BiquadFilterNode;
   hp: BiquadFilterNode;
   fader: GainNode;
+  send: GainNode;
+  delay: DelayNode;
   meter: AnalyserNode;
   xfade: GainNode;
   source: AudioBufferSourceNode | null;
@@ -167,6 +171,17 @@ export class AudioEngine {
       hp.connect(fader);
       fader.connect(meter);
       fader.connect(xfade);
+      // echo taps before the crossfader, so its tail keeps ringing after the deck is cut
+      const send = ctx.createGain();
+      send.gain.value = 0;
+      const delay = ctx.createDelay(2);
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.55;
+      fader.connect(send);
+      send.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(this.master);
       xfade.connect(this.master);
       this.decks[id] = {
         id,
@@ -178,6 +193,8 @@ export class AudioEngine {
         lp,
         hp,
         fader,
+        send,
+        delay,
         meter,
         xfade,
         source: null,
@@ -225,6 +242,8 @@ export class AudioEngine {
       set(d.high.gain, x.high);
       set(d.fader.gain, x.fader, 0.012);
       set(d.xfade.gain, x.xfade, 0.012);
+      set(d.send.gain, x.echo);
+      set(d.delay.delayTime, Math.min(2, x.echoTime));
       const f = x.filter;
       const a = Math.abs(f);
       if (a < 0.02) {
@@ -562,6 +581,14 @@ export class AudioEngine {
   async setSink(deviceId: string) {
     const ctx = this.ensure() as AudioContext & { setSinkId?: (id: string) => Promise<void> };
     if (ctx.setSinkId) await ctx.setSinkId(deviceId === "default" ? "" : deviceId);
+  }
+
+  /** tap the final output (after master volume and limiter) for recording */
+  tapOutput(): { stream: MediaStream; release: () => void } {
+    this.ensure();
+    const dest = this.ctx!.createMediaStreamDestination();
+    this.clip.connect(dest);
+    return { stream: dest.stream, release: () => this.clip.disconnect(dest) };
   }
 
   supportsSink() {

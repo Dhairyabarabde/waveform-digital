@@ -3,6 +3,7 @@ import { engine } from "./audio/engine";
 import { snapBeat } from "./audio/grid";
 import { alignPhaseNow } from "./audio/sync";
 import { fileId, isAudioFile, prepareTrack } from "./audio/trackLoader";
+import { createFolder, moveToFolder } from "./folders";
 import { db, type TrackRecord } from "./lib/db";
 import { emptyDeck, getState, patchDeck, toast, useStore } from "./store";
 
@@ -126,6 +127,12 @@ export function importFiles(files: File[]): number {
   ensureAudio();
   let added = 0;
   for (const f of audio) if (addQueued(f, f.name, fileId(f))) added++;
+  // songs imported while a folder is open, or from a folder on disk, are filed automatically
+  for (const f of audio) {
+    const dir = f.webkitRelativePath.split("/").slice(-2, -1)[0];
+    const name = dir ? createFolder(dir) : getState().folder;
+    if (name) moveToFolder([fileId(f)], name);
+  }
   if (added) toast(`Importing ${added} track${added > 1 ? "s" : ""} – analysing locally.`);
   void processQueue();
   return audio.length;

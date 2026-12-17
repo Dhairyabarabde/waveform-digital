@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { DeckId, LibraryItem } from "../types";
 import { importFiles, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
+import { createFolder, deleteFolder, moveToFolder, playFolder } from "../folders";
 import { useStore } from "../store";
 import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
 import { fmtDuration } from "../utils/format";
@@ -13,7 +14,7 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData("application/x-waveform-track", item.id);
-        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.effectAllowed = "copyMove";
       }}
       onDragOver={(e) => {
         if (inQueueView && e.dataTransfer.types.includes("application/x-waveform-track")) e.preventDefault();
@@ -80,16 +81,37 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
   const [q, setQ] = useState("");
   const queue = useStore((s) => s.queue);
   const [view, setView] = useState<"all" | "queue">("all");
+  const folders = useStore((s) => s.folders);
+  const folderOf = useStore((s) => s.folderOf);
+  const folder = useStore((s) => s.folder);
+  const [naming, setNaming] = useState<string | null>(null);
+  const openFolder = (name: string) => {
+    useStore.setState({ folder: name });
+    setView("all");
+  };
+  const saveFolder = () => {
+    createFolder(naming ?? "");
+    setNaming(null);
+  };
+  const dropInto = (name: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes("application/x-waveform-track")) e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      const id = e.dataTransfer.getData("application/x-waveform-track");
+      if (id) moveToFolder([id], name);
+    },
+  });
   const [over, setOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const list = view === "all" ? items : queue.map((id) => items.find((i) => i.id === id)).filter((i): i is LibraryItem => !!i);
+    const list = view === "all" ? items.filter((i) => !folder || folderOf[i.id] === folder) : queue.map((id) => items.find((i) => i.id === id)).filter((i): i is LibraryItem => !!i);
     if (!t) return list;
     return list.filter((i) => `${i.title} ${i.artist ?? ""} ${i.fileName} ${i.key ?? ""} ${i.keyName ?? ""} ${i.bpm ? Math.round(i.bpm) : ""}`.toLowerCase().includes(t));
-  }, [items, q, queue, view]);
+  }, [items, q, queue, view, folder, folderOf]);
 
   return (
     <div
@@ -144,6 +166,50 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
           {expanded ? "▼ Shrink" : "▲ Expand"}
         </Btn>
       </div>
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line2 px-2 py-1">
+        <span {...dropInto("")}>
+          <Btn className="h-[20px] whitespace-nowrap" active={!folder} onClick={() => openFolder("")} title="Show every song. Drop a song here to take it out of its folder">
+            All genres
+          </Btn>
+        </span>
+        {folders.map((f) => (
+          <span key={f} {...dropInto(f)}>
+            <Btn className="h-[20px] whitespace-nowrap" active={folder === f} onClick={() => openFolder(f)} title="Drop a song here to move it into this folder">
+              {f}
+            </Btn>
+          </span>
+        ))}
+        {naming === null ? (
+          <Btn className="h-[20px] whitespace-nowrap" onClick={() => setNaming("")}>
+            + New folder
+          </Btn>
+        ) : (
+          <input
+            autoFocus
+            value={naming}
+            placeholder="Folder name, then Enter"
+            onChange={(e) => setNaming(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") saveFolder();
+              if (e.key === "Escape") setNaming(null);
+            }}
+            onBlur={saveFolder}
+            className="h-[20px] w-[150px] shrink-0 rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none"
+          />
+        )}
+        {folder && (
+          <>
+            <div className="flex-1" />
+            <Btn className="h-[20px] whitespace-nowrap" color="#58d69b" active onClick={() => { playFolder(folder); setView("queue"); }} title="Replace Up Next with this folder's songs">
+              ▶ Play folder
+            </Btn>
+            <Btn className="h-[20px] whitespace-nowrap" onClick={() => deleteFolder(folder)} title="Delete this folder (songs stay in the library)">
+              Delete
+            </Btn>
+          </>
+        )}
+      </div>
       <div className="flex items-center gap-1 border-b border-line2 px-2 py-1">
         <Btn className="h-[20px]" active={view === "all"} onClick={() => setView("all")}>
           All songs
@@ -176,8 +242,8 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
-            <div className="text-[12px] font-semibold text-[#c9c9cf]">{view === "queue" && !queue.length ? "Nothing queued yet." : items.length ? "No tracks match your search." : "Your library is empty."}</div>
-            <div className="text-[10.5px] text-dim">{view === "queue" && !queue.length ? "Press + on a song, or Auto-arrange to queue the whole library." : items.length ? "Try a different title, artist, key or BPM." : "Drop audio files here or use Import. Tracks are stored privately in this browser."}</div>
+            <div className="text-[12px] font-semibold text-[#c9c9cf]">{view === "queue" && !queue.length ? "Nothing queued yet." : folder && !q ? "This folder is empty." : items.length ? "No tracks match your search." : "Your library is empty."}</div>
+            <div className="text-[10.5px] text-dim">{view === "queue" && !queue.length ? "Press + on a song, or Auto-arrange to queue the whole library." : folder && !q ? "Drag songs onto the folder name, or import while it is open." : items.length ? "Try a different title, artist, key or BPM." : "Drop audio files here or use Import. Tracks are stored privately in this browser."}</div>
           </div>
         ) : (
           shown.map((it) => <Row key={it.id} inQueueView={view === "queue"} position={queue.indexOf(it.id)} item={it} loadedOn={([0, 1] as DeckId[]).filter((d) => (d === 0 ? id0 : id1) === it.id)} />)
