@@ -42,7 +42,7 @@ export interface Advice {
   reason: string;
 }
 
-export function advise(out: TrackAnalysis, inn: TrackAnalysis, outRate: number): Advice {
+export function advise(out: TrackAnalysis, inn: TrackAnalysis, outRate: number, hints?: { hasDrop?: boolean }): Advice {
   const bpm = out.bpm * outRate;
   const gap = Math.min(...[1, 2, 0.5].map((m) => Math.abs((bpm * m) / inn.bpm - 1))) * 100;
   const bars = (n: number) => Math.round((n * 240) / bpm);
@@ -53,8 +53,8 @@ export function advise(out: TrackAnalysis, inn: TrackAnalysis, outRate: number):
   const maxTempo = gap <= 3 ? 3 : 6;
   const tail = `±${maxTempo}%`;
   const clash = !!out.key && !!inn.key && !out.key.uncertain && !inn.key.uncertain && camelotDistance(out.key.camelot, inn.key.camelot) > 1;
-  if (!clash && inn.energy >= out.energy && inn.events.some((e) => e.type === "drop"))
-    return { style: "drop", lengthSec: bars(16), maxTempo, beatMatch: true, summary: `Drop Swap · 16 bars · ${tail}`, reason: "The next song has a drop to land on." };
+  if (hints?.hasDrop || (!clash && inn.energy >= out.energy && inn.events.some((e) => e.type === "drop")))
+    return { style: "drop", lengthSec: bars(16), maxTempo, beatMatch: true, summary: `Drop Swap · 16 bars · ${tail}`, reason: hints?.hasDrop ? "You marked a drop to land on." : "The next song has a drop to land on." };
   const builds = inn.energy >= out.energy + 2 && inn.events.some((e) => e.type === "build");
   if (builds)
     return { style: "energy", lengthSec: bars(8), maxTempo, beatMatch: true, summary: `Energy Build · 8 bars · ${tail}`, reason: "The next song is stronger and has a build or drop." };

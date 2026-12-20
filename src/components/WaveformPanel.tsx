@@ -6,6 +6,10 @@ import { getState, useStore } from "../store";
 import { fitCanvas } from "../utils/canvas";
 import { fmtTime } from "../utils/format";
 import { Btn, Chip, DECK_COLORS, RafText } from "./ui";
+import { SEG_COLORS, structureOf } from "../audio/structure";
+import { MARK_LABEL, clearAllMarks, clearMark, jumpToMark, setMark, type MarkKind } from "../marks";
+
+const MARK_COLORS: Record<MarkKind, string> = { mixIn: "#58d69b", drop: "#ffd24a", mixOut: "#ff6a5a" };
 
 export const ZOOMS = [4, 8, 16, 32, 64];
 
@@ -253,6 +257,49 @@ function drawMain(g: CanvasRenderingContext2D, W: number, H: number, u: number, 
     }
   }
 
+  // ---- detected song sections (intro / build / drop / breakdown / outro)
+  {
+    const sh = 9 * u;
+    for (const sg of structureOf(a)) {
+      const x0 = Math.max(0, X(sg.start));
+      const x1 = Math.min(W, X(sg.end));
+      if (x1 <= x0) continue;
+      g.fillStyle = rgba(SEG_COLORS[sg.type], 0.82);
+      g.fillRect(x0, top, x1 - x0, sh);
+      g.fillStyle = "rgba(0,0,0,0.6)";
+      g.fillRect(x0, top, 1, sh);
+      g.font = `700 ${7 * u}px "JetBrains Mono", monospace`;
+      const lab = sg.type.toUpperCase();
+      if (x1 - x0 > g.measureText(lab).width + 8 * u) {
+        g.fillStyle = "#0a0a0c";
+        g.fillText(lab, Math.max(x0, 0) + 4 * u, top + 7 * u);
+      }
+    }
+    g.font = `600 ${9 * u}px "JetBrains Mono", monospace`;
+  }
+
+  // ---- manual transition points
+  {
+    const mk = s.marks[d.track!.id];
+    if (mk) {
+      for (const k of ["mixIn", "drop", "mixOut"] as MarkKind[]) {
+        const t = mk[k];
+        if (t == null) continue;
+        const x = X(t);
+        if (x < -40 * u || x > W + 40 * u) continue;
+        g.fillStyle = MARK_COLORS[k];
+        g.fillRect(x - u, top, 2 * u, body);
+        g.font = `800 ${8 * u}px "JetBrains Mono", monospace`;
+        const lab = MARK_LABEL[k];
+        const tw = g.measureText(lab).width;
+        g.fillRect(x, top + body - 12 * u, tw + 8 * u, 12 * u);
+        g.fillStyle = "#0a0a0c";
+        g.fillText(lab, x + 4 * u, top + body - 3 * u);
+      }
+      g.font = `600 ${9 * u}px "JetBrains Mono", monospace`;
+    }
+  }
+
   // ---- transition region borders + label
   if (planRegion) {
     const x0 = X(planRegion.t0);
@@ -270,9 +317,9 @@ function drawMain(g: CanvasRenderingContext2D, W: number, H: number, u: number, 
       const tw = g.measureText(label).width;
       if (c1 - c0 > tw + 16 * u) {
         g.fillStyle = "rgba(0,0,0,0.55)";
-        g.fillRect(Math.max(c0, 0) + 5 * u, top + 5 * u, tw + 10 * u, 14 * u);
+        g.fillRect(Math.max(c0, 0) + 5 * u, top + 12 * u, tw + 10 * u, 14 * u);
         g.fillStyle = "#ffb04f";
-        g.fillText(label, Math.max(c0, 0) + 10 * u, top + 15 * u);
+        g.fillText(label, Math.max(c0, 0) + 10 * u, top + 22 * u);
       }
       g.font = `600 ${9 * u}px "JetBrains Mono", monospace`;
     }
@@ -348,9 +395,9 @@ function buildOverview(cache: OvCache, a: TrackAnalysis, W: number, H: number, u
     g.fillRect(x, mid - hl, 1, hl * 2);
   }
   const sx = (t: number) => (t / a.duration) * W;
-  for (const z of a.zones) {
-    g.fillStyle = rgba(ZONE_COLORS[z.kind], 0.9);
-    g.fillRect(sx(z.start), H - 3 * u, Math.max(1, sx(z.end) - sx(z.start)), 3 * u);
+  for (const sg of structureOf(a)) {
+    g.fillStyle = rgba(SEG_COLORS[sg.type], 0.95);
+    g.fillRect(sx(sg.start), H - 4 * u, Math.max(1, sx(sg.end) - sx(sg.start)), 4 * u);
   }
   for (const e of a.events) {
     g.fillStyle = EVENT_COLORS[e.type];
@@ -394,6 +441,14 @@ function drawOverview(g: CanvasRenderingContext2D, W: number, H: number, u: numb
   if (d.loop.end > d.loop.start) {
     g.fillStyle = d.loop.active ? "rgba(88,214,155,0.5)" : "rgba(88,214,155,0.2)";
     g.fillRect(sx(d.loop.start), 0, Math.max(2 * u, sx(d.loop.end) - sx(d.loop.start)), H);
+  }
+  const mk = s.marks[d.track!.id];
+  if (mk) {
+    for (const k of ["mixIn", "drop", "mixOut"] as MarkKind[]) {
+      if (mk[k] == null) continue;
+      g.fillStyle = MARK_COLORS[k];
+      g.fillRect(sx(mk[k]!) - u, 0, Math.max(2, 2 * u), H);
+    }
   }
   g.fillStyle = "#ff6a3d";
   g.fillRect(sx(d.cue), 0, Math.max(1, u * 1.5), H);
@@ -525,6 +580,7 @@ export function WaveformPanel({ id }: { id: DeckId }) {
           </Btn>
         </div>
       </div>
+      <MarksBar id={id} />
       <canvas
         ref={mainRef}
         className="min-h-0 w-full flex-1 touch-none"
@@ -547,6 +603,54 @@ export function WaveformPanel({ id }: { id: DeckId }) {
         onPointerUp={() => (ovDrag.current = false)}
         onPointerCancel={() => (ovDrag.current = false)}
       />
+    </div>
+  );
+}
+
+function MarksBar({ id }: { id: DeckId }) {
+  const trackId = useStore((s) => s.decks[id].track?.id);
+  const ready = useStore((s) => s.decks[id].status === "ready");
+  const marks = useStore((s) => (trackId ? s.marks[trackId] : undefined));
+  const has = !!marks && (marks.mixIn != null || marks.drop != null || marks.mixOut != null);
+  const kinds: MarkKind[] = ["mixIn", "drop", "mixOut"];
+  return (
+    <div className="flex h-[22px] shrink-0 items-center gap-1.5 overflow-hidden border-b border-line2 px-2.5">
+      <span className="cap">Marks</span>
+      {kinds.map((k) => (
+        <span key={k} className="flex items-center gap-0.5">
+          <Btn
+            className="h-[16px] !px-1.5 !text-[8.5px]"
+            disabled={!ready}
+            title={`Put the ${MARK_LABEL[k]} point at the playhead (snaps to the nearest bar)`}
+            onClick={() => setMark(id, k)}
+          >
+            <span style={{ color: MARK_COLORS[k] }}>●</span> SET {MARK_LABEL[k]}
+          </Btn>
+          {trackId && marks?.[k] != null && (
+            <span className="mono flex items-center text-[9px]" style={{ color: MARK_COLORS[k] }}>
+              <button className="px-0.5 hover:underline" title="Jump here" onClick={() => jumpToMark(id, marks[k]!)}>
+                {fmtTime(marks[k]!)}
+              </button>
+              <button className="px-0.5 text-mute hover:text-white" title="Remove" onClick={() => clearMark(trackId, k)}>
+                ×
+              </button>
+            </span>
+          )}
+        </span>
+      ))}
+      {has && trackId && (
+        <button className="mono text-[8.5px] text-mute hover:text-white" onClick={() => clearAllMarks(trackId)}>
+          CLEAR
+        </button>
+      )}
+      <span className="ml-auto hidden items-center gap-2 text-[8px] text-mute lg:flex">
+        {(Object.keys(SEG_COLORS) as (keyof typeof SEG_COLORS)[]).map((k) => (
+          <span key={k} className="flex items-center gap-0.5">
+            <i className="inline-block h-[6px] w-[6px] rounded-sm" style={{ background: SEG_COLORS[k] }} />
+            {k}
+          </span>
+        ))}
+      </span>
     </div>
   );
 }

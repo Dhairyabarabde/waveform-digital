@@ -82,6 +82,8 @@ function signature(s: State, outId: DeckId, inId: DeckId) {
     a.beatMatch,
     s.settings.maxTempo,
     engine.nominalRate(outId).toFixed(3),
+    JSON.stringify(s.marks[s.decks[outId].track?.id ?? ""] ?? 0),
+    JSON.stringify(s.marks[s.decks[inId].track?.id ?? ""] ?? 0),
   ].join("|");
 }
 
@@ -294,6 +296,7 @@ function tickPlanning(s: State) {
       lengthSec: s.automix.lengthSec,
       beatMatch: s.automix.beatMatch,
       maxTempoPct: s.settings.maxTempo,
+      marks: { out: s.marks[decks[outId!].track!.id], inn: s.marks[dIn.track!.id] },
       minLead,
       immediate,
     });
@@ -456,6 +459,7 @@ export function skipTransition() {
     lengthSec: s.automix.lengthSec,
     beatMatch: s.automix.beatMatch,
     maxTempoPct: s.settings.maxTempo,
+    marks: { out: s.marks[s.decks[outId].track!.id], inn: s.marks[s.decks[inId].track!.id] },
     minLead: 1.2,
     immediate: true,
   });

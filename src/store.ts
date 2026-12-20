@@ -6,6 +6,7 @@ import type {
   DeckId,
   DeckState,
   LibraryItem,
+  TrackMarks,
 } from "./types";
 
 export function emptyDeck(pitchRange = 8): DeckState {
@@ -38,6 +39,7 @@ const SETTINGS_KEY = "waveform.settings.v1";
 const AUTOMIX_KEY = "waveform.automix.v1";
 const QUEUE_KEY = "waveform.queue.v1";
 const FOLDERS_KEY = "waveform.folders.v1";
+const MARKS_KEY = "waveform.marks.v1";
 
 const defaultSettings: AppSettings = {
   crossfaderCurve: "smooth",
@@ -104,6 +106,10 @@ export interface State {
   folderOf: Record<string, string>;
   /** folder shown in the library, "" = all */
   folder: string;
+  /** hand-placed mix-in / drop / mix-out points, by track id */
+  marks: Record<string, TrackMarks>;
+  /** which direction is being previewed (the OUTGOING deck), null when not previewing */
+  preview: DeckId | null;
   /** seconds recorded so far, null when not recording */
   recording: number | null;
   /** beats visible in the scrolling waveforms */
@@ -129,6 +135,8 @@ export const useStore = create<State>(() => ({
   queue: load<{ ids: string[] }>(QUEUE_KEY, { ids: [] }).ids,
   ...load<{ folders: string[]; folderOf: Record<string, string> }>(FOLDERS_KEY, { folders: [], folderOf: {} }),
   folder: "",
+  marks: load<{ m: Record<string, TrackMarks> }>(MARKS_KEY, { m: {} }).m,
+  preview: null,
   recording: null,
   zoom: 16,
   toasts: [],
@@ -142,6 +150,7 @@ useStore.subscribe((s, prev) => {
     if (s.settings !== prev.settings) localStorage.setItem(SETTINGS_KEY, JSON.stringify(s.settings));
     if (s.automix !== prev.automix) localStorage.setItem(AUTOMIX_KEY, JSON.stringify(s.automix));
     if (s.queue !== prev.queue) localStorage.setItem(QUEUE_KEY, JSON.stringify({ ids: s.queue }));
+    if (s.marks !== prev.marks) localStorage.setItem(MARKS_KEY, JSON.stringify({ m: s.marks }));
     if (s.folders !== prev.folders || s.folderOf !== prev.folderOf)
       localStorage.setItem(FOLDERS_KEY, JSON.stringify({ folders: s.folders, folderOf: s.folderOf }));
   } catch {

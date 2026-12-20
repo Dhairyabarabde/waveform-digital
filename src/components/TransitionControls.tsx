@@ -2,6 +2,7 @@ import { STYLES } from "../audio/automix";
 import { setAutomixEnabled, skipTransition, startAutomix, togglePauseAutomix } from "../audio/runtime";
 import { setAutomixSettings, setSettings, useStore } from "../store";
 import { Btn, Cap, Led } from "./ui";
+import { previewTransition, stopPreview } from "../audio/preview";
 
 function Toggle({ label, on, onClick, title }: { label: string; on: boolean; onClick: () => void; title: string }) {
   return (
@@ -33,11 +34,25 @@ export function TransitionControls() {
   const effLen = am.style === "long" ? Math.min(64, Math.max(am.lengthSec * 2, 24)) : am.style === "quick" ? null : am.lengthSec;
   const bars = refBpm && effLen ? (effLen / 60) * (refBpm / 4) : null;
   const mixing = phase === "transitioning";
+  const preview = useStore((s) => s.preview);
 
   return (
     <div className="panel flex min-h-0 flex-col justify-between gap-1.5 p-2.5">
       <div className="flex items-center justify-between">
-        <Cap className="!text-[#d6d6da]">Transition control</Cap>
+        <div className="flex items-center gap-2">
+          <Cap className="!text-[#d6d6da]">Transition control</Cap>
+          {([0, 1] as const).map((d) => (
+            <Btn
+              key={d}
+              className="h-[20px] !px-2 !text-[9px]"
+              active={preview === d}
+              title="Listen to the transition (with your marks) before using it. Pause both decks first."
+              onClick={() => (preview === d ? stopPreview() : void previewTransition(d))}
+            >
+              {preview === d ? "■ STOP" : `▶ ${d + 1}→${d === 0 ? 2 : 1}`}
+            </Btn>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => setAutomixEnabled(!am.enabled)}
@@ -110,10 +125,10 @@ export function TransitionControls() {
           <Cap>Transition style</Cap>
           <span className="truncate pl-3 text-[9.5px] text-mute">{style.desc}</span>
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-8 gap-1">
           {STYLES.map((st) => (
             <Btn key={st.id} className="h-[32px] !px-0 !tracking-normal" active={am.style === st.id} onClick={() => setAutomixSettings({ style: st.id })} title={st.desc}>
-              <span className="flex flex-col items-center text-[9px] leading-[1.15]">
+              <span className="flex flex-col items-center text-[8.5px] leading-[1.15]">
                 {st.label.split(" ").map((w, i) => (
                   <span key={i}>{w}</span>
                 ))}

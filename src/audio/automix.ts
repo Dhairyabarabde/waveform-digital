@@ -5,7 +5,8 @@
  * phrase-aligned transition window, decide whether the tempos can be beat-matched,
  * and describe the automation curves for the chosen transition style.
  */
-import type { DeckId, TrackAnalysis, TransitionPlan, TransitionStyle } from "../types";
+import type { DeckId, TrackAnalysis, TrackMarks, TransitionPlan, TransitionStyle } from "../types";
+import { advise } from "./advisor";
 import {
   barAt,
   barDuration,
@@ -28,6 +29,7 @@ export const STYLES: { id: TransitionStyle; label: string; desc: string }[] = [
   { id: "energy", label: "Energy Build", desc: "Incoming track enters filtered, then drops in at the end." },
   { id: "drop", label: "Drop Swap", desc: "Build both tracks, then swap exactly on the incoming drop." },
   { id: "echo", label: "Echo Out", desc: "Outgoing track echoes away as the new one slams in." },
+  { id: "smart", label: "Smart Mix", desc: "Reads both songs' structure and picks the style, length and timing for you. Uses your IN / DROP / OUT points." },
 ];
 
 export interface PlanInput {
@@ -47,6 +49,8 @@ export interface PlanInput {
   minLead: number;
   /** choose the earliest possible start instead of the best scoring one */
   immediate?: boolean;
+  /** points placed by hand on the two tracks */
+  marks?: { out?: TrackMarks; inn?: TrackMarks };
 }
 
 const BAR_OPTIONS = [1, 2, 4, 8, 16, 32, 64];
@@ -72,6 +76,23 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   const B = inp.inn;
   const rateA = Math.max(0.05, inp.outRate);
   const notes: string[] = [];
+  const mOut = inp.marks?.out?.mixOut;
+  const mIn = inp.marks?.inn?.mixIn;
+  const mDrop = inp.marks?.inn?.drop;
+  const manual: ("in" | "drop" | "out")[] = [];
+  const smart = inp.style === "smart";
+  let style: TransitionStyle = inp.style;
+  let lengthSecIn = inp.lengthSec;
+  let beatMatchOn = inp.beatMatch;
+  let maxTempoPct = inp.maxTempoPct;
+  if (smart) {
+    const r = advise(A, B, rateA, { hasDrop: mDrop != null });
+    style = r.style;
+    lengthSecIn = r.lengthSec;
+    beatMatchOn = r.beatMatch;
+    if (r.maxTempo !== null) maxTempoPct = Math.min(maxTempoPct, r.maxTempo);
+    notes.push(`Smart Mix chose ${r.summary}`, r.reason);
+  }
   const effA = A.bpm * rateA;
   const gridOk = A.bpmConfidence >= 0.25 && B.bpmConfidence >= 0.25;
 
@@ -79,7 +100,7 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   let mode: "beatmatch" | "blend" = "blend";
   let relation = 1;
   let rateB = 1;
-  if (inp.beatMatch && gridOk) {
+  if (beatMatchOn && gridOk) {
     let best = { m: 1, rate: effA / B.bpm, dev: Infinity };
     for (const m of [1, 2, 0.5]) {
       const r = (effA * m) / B.bpm;
@@ -87,16 +108,16 @@ export function planTransition(inp: PlanInput): TransitionPlan {
       if (dev < best.dev) best = { m, rate: r, dev };
     }
     const pct = Math.abs(best.rate - 1) * 100;
-    if (pct <= inp.maxTempoPct + 1e-6) {
+    if (pct <= maxTempoPct + 1e-6) {
       mode = "beatmatch";
       relation = best.m;
       rateB = best.rate;
       const rel = best.m === 1 ? "" : best.m === 2 ? " (double-time relation)" : " (half-time relation)";
-      notes.push(`Tempo shift of ${pct.toFixed(1)}% is within the ±${inp.maxTempoPct}% limit${rel}`);
+      notes.push(`Tempo shift of ${pct.toFixed(1)}% is within the ±${maxTempoPct}% limit${rel}`);
     } else {
-      notes.push(`Tempo gap ${pct.toFixed(1)}% exceeds ±${inp.maxTempoPct}% – clean blend, beat-matching skipped`);
+      notes.push(`Tempo gap ${pct.toFixed(1)}% exceeds ±${maxTempoPct}% – clean blend, beat-matching skipped`);
     }
-  } else if (!inp.beatMatch) {
+  } else if (!beatMatchOn) {
     notes.push("Beat match is off – clean blend at native tempo");
   } else {
     notes.push("Beat-grid confidence too low – clean blend, no forced beat-match");
@@ -105,9 +126,9 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   // ---------------------------------------------------------------- length
   const barA = barDuration(A);
   const barWall = barA / rateA;
-  let targetWall = inp.lengthSec;
-  if (inp.style === "long") targetWall = clamp(Math.max(inp.lengthSec * 2, 24), 8, 64);
-  if (inp.style === "quick") targetWall = barWall;
+  let targetWall = lengthSecIn;
+  if (style === "long") targetWall = clamp(Math.max(lengthSecIn * 2, 24), 8, 64);
+  if (style === "quick") targetWall = barWall;
   const kA = A.key;
   const kB = B.key;
   let keyNote: string | null = null;
@@ -115,7 +136,7 @@ export function planTransition(inp: PlanInput): TransitionPlan {
     const dist = camelotDistance(kA.camelot, kB.camelot);
     const sure = !kA.uncertain && !kB.uncertain;
     if (dist <= 1) keyNote = `Keys ${kA.camelot} → ${kB.camelot} are harmonically compatible`;
-    else if (sure && inp.style !== "quick") {
+    else if (sure && style !== "quick") {
       keyNote = `Keys ${kA.camelot} → ${kB.camelot} clash – overlap shortened`;
       targetWall = Math.max(4, targetWall * 0.65);
     } else keyNote = `Keys ${kA.camelot} → ${kB.camelot} (estimated)`;
@@ -126,10 +147,21 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   let lenA: number;
   const barsOpts = (min: number) => nearestBars(targetWall / barWall, min);
   if (mode === "beatmatch") {
-    lengthBars = inp.style === "quick" ? 1 : barsOpts(2);
+    lengthBars = style === "quick" ? 1 : barsOpts(2);
     lenA = lengthBars * barA;
   } else {
-    lenA = Math.max(inp.style === "quick" ? 1.5 : 4, targetWall) * rateA;
+    lenA = Math.max(style === "quick" ? 1.5 : 4, targetWall) * rateA;
+  }
+
+  // IN + DROP points fix the overlap length: the swap lands exactly on your drop
+  const landF = style === "drop" ? 0.75 : style === "energy" ? 1 : null;
+  if (landF && mIn != null && mDrop != null && mDrop > mIn) {
+    const wantWall = (mDrop - mIn) / landF / rateB;
+    if (wantWall >= 3 && wantWall <= 90) {
+      lenA = wantWall * rateA;
+      if (mode === "beatmatch") lengthBars = Math.max(1, Math.round(lenA / barA));
+      notes.push(`Overlap length (${wantWall.toFixed(0)} s) is set by your IN and DROP points`);
+    } else notes.push("Your IN and DROP points are too close or too far apart for one transition – automatic length used");
   }
 
   // ---------------------------------------------------------------- candidates
@@ -153,6 +185,15 @@ export function planTransition(inp: PlanInput): TransitionPlan {
     return list;
   };
   let cands = enumerate(lenA);
+  let outForced = false;
+  if (mOut != null) {
+    if (mOut >= inp.outPos + 0.6 * rateA && mOut < endLimit) {
+      cands = [{ t: mOut, cls: gridA ? classifyBar(A, mOut) : "none" }];
+      outForced = true;
+      manual.push("out");
+      notes.push("Your OUT point is where the mix starts");
+    } else notes.push("Your OUT point has already passed – automatic start used");
+  }
   if (!cands.length) {
     // not enough track left: shrink the overlap
     if (mode === "beatmatch" && lengthBars) {
@@ -181,7 +222,7 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   const lenWall = lenA / rateA;
   const lenB = lenWall * rateB;
   let inStart = Math.max(0, B.bpmConfidence >= 0.2 ? B.mixIn.start : B.audioStart);
-  if (inp.style === "energy" && B.bpmConfidence >= 0.2) {
+  if (style === "energy" && B.bpmConfidence >= 0.2 && mDrop == null) {
     const drop = B.events.find((e) => (e.type === "drop" || e.type === "build") && e.time > B.audioStart + barDuration(B) * 3);
     if (drop) {
       const cand = snapPhrase(B, drop.time - lenB, "nearest");
@@ -191,13 +232,25 @@ export function planTransition(inp: PlanInput): TransitionPlan {
       }
     }
   }
-  if (inp.style === "drop" && B.bpmConfidence >= 0.2) {
+  if (style === "drop" && B.bpmConfidence >= 0.2 && mDrop == null) {
     // the swap happens three quarters of the way through, so put the drop there
     const drop = B.events.find((e) => e.type === "drop" && e.time - lenB * 0.75 >= Math.max(0, B.audioStart - 0.25));
     if (drop) {
       inStart = Math.max(0, drop.time - lenB * 0.75);
       notes.push("Swap lands on the incoming drop");
     } else notes.push("No drop detected – swapping on the beat instead");
+  }
+  if (mIn != null) {
+    inStart = mIn;
+    manual.push("in");
+    notes.push("Your IN point is where the new song starts");
+  }
+  if (mDrop != null) {
+    if (landF) {
+      if (mIn == null) inStart = Math.max(0, mDrop - lenB * landF);
+      manual.push("drop");
+      notes.push("The swap lands exactly on your DROP point");
+    } else notes.push("Your DROP point is used by Drop Swap, Energy Build and Smart Mix");
   }
   const eB = meanEnergyDb(B, inStart, inStart + lenB);
 
@@ -217,9 +270,15 @@ export function planTransition(inp: PlanInput): TransitionPlan {
     const eA = meanEnergyDb(A, c.t, aEnd);
     const d = eB - eA;
     let energy: number;
-    if (inp.style === "energy") energy = d >= 0 ? (d <= 8 ? 1 : 0.7) : Math.exp(-Math.pow(d / 5, 2));
+    if (style === "energy") energy = d >= 0 ? (d <= 8 ? 1 : 0.7) : Math.exp(-Math.pow(d / 5, 2));
     else energy = Math.exp(-Math.pow(d / 7, 2));
-    const total = 0.3 * phrase + 0.3 * structure + 0.2 * endFit + 0.2 * energy - c.t * 1e-6;
+    let extra = 0;
+    if (smart && !outForced) {
+      // two drops on top of each other sound bad; starting right after a breakdown sounds good
+      if (A.events.some((e) => e.type === "drop" && e.time > c.t + barA && e.time < c.t + lenA * 0.85)) extra -= 0.22;
+      if (A.sections.some((x) => x.type === "breakdown" && Math.abs(x.end - c.t) <= barA * 1.5)) extra += 0.08;
+    }
+    const total = 0.3 * phrase + 0.3 * structure + 0.2 * endFit + 0.2 * energy + extra - c.t * 1e-6;
     const score = inp.immediate ? -c.t : total;
     if (score > bestScore) {
       bestScore = score;
@@ -243,7 +302,7 @@ export function planTransition(inp: PlanInput): TransitionPlan {
   return {
     outDeck: inp.outDeck,
     inDeck: inp.inDeck,
-    style: inp.style,
+    style: style,
     mode,
     relation,
     outBpm: effA,
@@ -265,6 +324,8 @@ export function planTransition(inp: PlanInput): TransitionPlan {
     energyIn: eB,
     keyNote,
     notes,
+    smart,
+    manual,
     outTrackId: inp.outId,
     inTrackId: inp.inId,
   };
@@ -304,6 +365,7 @@ export function automation(style: TransitionStyle, pRaw: number, eq: boolean): A
       inn.high = lerp(0.35, 0.5, ramp(p, 0, 0.4));
       out.high = lerp(0.5, 0.35, ramp(p, 0.6, 1));
       break;
+    case "smart":
     case "beatmatch":
       x = p;
       inn.low = p < 0.5 ? 0 : lerp(0, 0.5, ramp(p, 0.5, 0.54));

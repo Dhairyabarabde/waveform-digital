@@ -133,7 +133,17 @@ export interface DeckState {
   loop: LoopState;
 }
 
-export type TransitionStyle = "smooth" | "beatmatch" | "long" | "quick" | "energy" | "drop" | "echo";
+export type TransitionStyle = "smooth" | "beatmatch" | "long" | "quick" | "energy" | "drop" | "echo" | "smart";
+
+/** Points the user placed by hand on a track's timeline (seconds, snapped to bar lines). */
+export interface TrackMarks {
+  /** where this track starts when it is the incoming one */
+  mixIn?: number;
+  /** the drop this track should land on when it is the incoming one */
+  drop?: number;
+  /** where the transition starts when this track is the outgoing one */
+  mixOut?: number;
+}
 
 export interface TransitionPlan {
   outDeck: DeckId;
@@ -163,6 +173,10 @@ export interface TransitionPlan {
   energyIn: number;
   keyNote: string | null;
   notes: string[];
+  /** the style was picked by Smart Mix */
+  smart: boolean;
+  /** which of your own points were used */
+  manual: ("in" | "drop" | "out")[];
   outTrackId: string;
   inTrackId: string;
 }

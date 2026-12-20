@@ -52,7 +52,7 @@ async function loadNext(deck: DeckId) {
     await loadLibraryTrackToDeck(deck, nextId);
     const d = getState().decks[deck];
     // park the deck on the song's mix-in point
-    if (d.track?.id === nextId && !d.playing && d.analysis && d.analysis.bpmConfidence >= 0.2) seekDeck(deck, d.analysis.mixIn.start);
+    if (d.track?.id === nextId && !d.playing && d.analysis && d.analysis.bpmConfidence >= 0.2) seekDeck(deck, getState().marks[nextId]?.mixIn ?? d.analysis.mixIn.start);
   } finally {
     loading = false;
   }
