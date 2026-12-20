@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { loadLibrary } from "./actions";
 import { initBindings } from "./audio/bind";
+import { initKeys } from "./keys";
 import { AutomixPanel } from "./components/AutomixPanel";
 import { Deck } from "./components/Deck";
 import { Library } from "./components/Library";
@@ -40,12 +41,14 @@ export default function App() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   useEffect(() => {
     initBindings();
+    const offKeys = initKeys();
     void loadLibrary();
     // keep the browser from navigating to a file that is dropped outside a drop zone
     const stop = (e: DragEvent) => e.preventDefault();
     window.addEventListener("dragover", stop);
     window.addEventListener("drop", stop);
     return () => {
+      offKeys();
       window.removeEventListener("dragover", stop);
       window.removeEventListener("drop", stop);
     };
