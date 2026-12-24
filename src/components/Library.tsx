@@ -115,7 +115,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
 
   return (
     <div
-      className="panel relative flex min-h-0 flex-col"
+      className="panel relative flex min-h-0 min-w-0 flex-col overflow-hidden"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -147,7 +147,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       <div className="flex items-center gap-2 border-b border-line2 px-2.5 py-2">
         <Cap className="!text-[#d6d6da]">Library</Cap>
         <span className="mono text-[10px] text-dim">{items.length}</span>
-        <div className="relative ml-1 flex-1">
+        <div className="relative ml-1 min-w-0 flex-1">
           <input
             type="search"
             value={q}
@@ -156,13 +156,13 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
             className="h-[24px] w-full rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none placeholder:text-dim focus:border-amber/60"
           />
         </div>
-        <Btn className="h-[24px]" onClick={() => fileRef.current?.click()} title="Import audio files">
+        <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => fileRef.current?.click()} title="Import audio files">
           + Import
         </Btn>
-        <Btn className="h-[24px]" onClick={() => dirRef.current?.click()} title="Import a whole folder">
+        <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => dirRef.current?.click()} title="Import a whole folder">
           Folder
         </Btn>
-        <Btn className="h-[24px]" active={expanded} onClick={onToggle} title={expanded ? "Shrink the library" : "Expand the library up to the decks"}>
+        <Btn className="h-[24px] shrink-0 whitespace-nowrap" active={expanded} onClick={onToggle} title={expanded ? "Shrink the library" : "Expand the library up to the decks"}>
           {expanded ? "▼ Shrink" : "▲ Expand"}
         </Btn>
       </div>
@@ -210,7 +210,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
           </>
         )}
       </div>
-      <div className="flex items-center gap-1 border-b border-line2 px-2 py-1">
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-line2 px-2 py-1">
         <Btn className="h-[20px]" active={view === "all"} onClick={() => setView("all")}>
           All songs
         </Btn>

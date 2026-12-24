@@ -71,7 +71,7 @@ export default function App() {
           </div>
           <AutomixPanel />
           <TransitionControls />
-          <div className={`col-start-3 grid min-h-0 min-w-0 ${libraryOpen ? "row-span-2 row-start-1" : "row-start-2"}`}>
+          <div className={`col-start-3 grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] ${libraryOpen ? "row-span-2 row-start-1" : "row-start-2"}`}>
             <Library expanded={libraryOpen} onToggle={() => setLibraryOpen((v) => !v)} />
           </div>
         </div>
