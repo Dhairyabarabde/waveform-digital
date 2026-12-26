@@ -1,24 +1,28 @@
 /** Computer-keyboard controls: every letter, number and symbol key does something. Ignored while typing in a text box. */
 import type { DeckId } from "./types";
 import { autoLoop, bend, cueDown, cueUp, resetPitch, scaleLoop, seekDeck, setCrossfader, setPitch, toggleSync, togglePlay } from "./actions";
+import { barAt, timeOfBar } from "./audio/grid";
+import { structureOf } from "./audio/structure";
 import { STYLES } from "./audio/automix";
 import { engine } from "./audio/engine";
 import { previewTransition, stopPreview } from "./audio/preview";
 import { skipTransition, startAutomix, togglePauseAutomix } from "./audio/runtime";
-import { setMark, type MarkKind } from "./marks";
+import { MARK_LABEL, setMark, type MarkKind } from "./marks";
 import { toggleRecording } from "./recorder";
-import { getState, patchDeck, setAutomixSettings, useStore } from "./store";
+import { getState, patchDeck, setAutomixSettings, toast, useStore } from "./store";
 
 /** [keys, what it does] – shown in the cheat sheet */
 export const KEY_HELP: [string, string][] = [
-  ["Q W E R T", "Deck 1: play · cue (hold) · sync · loop 4 beats on/off · set IN"],
-  ["A S D F G", "Deck 1: slower · faster (hold) · back 8 s · forward 8 s · set DROP"],
-  ["Z X C V B", "Deck 1: kill low · mid · high  |  V = auto gain  |  B = set OUT"],
-  ["P O I U Y", "Deck 2: play · cue (hold) · sync · loop 4 beats on/off · set IN"],
-  ["L K J ; H", "Deck 2: faster · slower (hold) · back 8 s · forward 8 s · set DROP"],
-  ["M , . / N", "Deck 2: kill low · mid · high  |  / = REC  |  N = set OUT"],
+  ["Q W E R", "Deck 1: play · cue (hold) · sync · loop on/off at the chosen size"],
+  ["Shift+R / Shift+E", "Deck 1: loop smaller / bigger (½ 1 2 4 8 16 32 beats)"],
+  ["T G B", "Deck 1: jump to IN / DROP / OUT mark (sets it first if empty); Shift+T/G/B = set mark here"],
+  ["D F  /  Shift+D F", "Deck 1: back / forward 1 bar  /  8 bars"],
+  ["Shift+Z X C", "Deck 1: previous section · next section · restart song"],
+  ["A S / Z X C", "Deck 1: slower · faster (hold)  /  kill low · mid · high"],
+  ["P O I U", "Deck 2: same as deck 1 (play · cue · sync · loop); Shift+U / Shift+I = loop smaller / bigger"],
+  ["Y H N", "Deck 2: IN / DROP / OUT marks; J ; = back / forward 1 bar; K L = slower / faster"],
+  ["Shift+M < >", "Deck 2: previous section · next section · restart song"],
   ["Shift + A S / K L", "Pitch −/+ 0.2 %  (Shift+Q / P = reset pitch)"],
-  ["Shift + R T / U Y", "Loop ½× / 2×"],
   ["← →  [ ]  \\", "Crossfader (Shift = bigger steps) · hard left / right · centre"],
   ["↑ ↓", "Master volume"],
   ["1 – 8", "Transition style: Smooth, Beat-matched, Long, Quick, Energy, Drop, Echo, Smart"],
@@ -28,6 +32,9 @@ export const KEY_HELP: [string, string][] = [
 ];
 
 const D1: Record<string, string> = { q: "play", w: "cue", e: "sync", r: "loop", t: "in", a: "slow", s: "fast", d: "back", f: "fwd", g: "drop", z: "low", x: "mid", c: "high", b: "out" };
+const LOOP_SIZES = [0.5, 1, 2, 4, 8, 16, 32];
+const loopIdx: [number, number] = [3, 3];
+const D2_SHIFT_ALIAS: Record<string, string> = { "<": ",", ">": ".", ":": ";" };
 const D2: Record<string, string> = { p: "play", o: "cue", i: "sync", u: "loop", y: "in", k: "slow", l: "fast", j: "back", ";": "fwd", h: "drop", m: "low", ",": "mid", ".": "high", n: "out" };
 const MARK: Record<string, MarkKind> = { in: "mixIn", drop: "drop", out: "mixOut" };
 
@@ -36,26 +43,71 @@ function kill(id: DeckId, band: "low" | "mid" | "high") {
   patchDeck(id, { [band]: d[band] < 0.05 ? 0.5 : 0 });
 }
 
+function seekBars(id: DeckId, n: number) {
+  const a = getState().decks[id].analysis;
+  if (!a) return;
+  const pos = engine.position(id);
+  if (a.bpmConfidence < 0.15) return seekDeck(id, Math.max(0, pos + n * 2));
+  const k = barAt(a, pos);
+  const base = n > 0 ? Math.floor(k + 1e-6) : Math.ceil(k - 1e-6);
+  seekDeck(id, Math.max(0, timeOfBar(a, base + n)));
+}
+
+function seekSection(id: DeckId, dir: 1 | -1) {
+  const a = getState().decks[id].analysis;
+  if (!a) return;
+  const pos = engine.position(id);
+  const starts = [0, ...structureOf(a).map((x) => x.start)].sort((x, y) => x - y);
+  const t = dir > 0 ? starts.find((x) => x > pos + 0.4) : [...starts].reverse().find((x) => x < pos - 1.2);
+  if (t != null) seekDeck(id, t);
+  else if (dir < 0) seekDeck(id, 0);
+}
+
+function markKey(id: DeckId, kind: MarkKind, forceSet: boolean) {
+  const d = getState().decks[id];
+  const t = d.track ? getState().marks[d.track.id]?.[kind] : undefined;
+  if (!forceSet && t != null) {
+    seekDeck(id, t);
+    toast(`Deck ${id + 1} → ${MARK_LABEL[kind]}`);
+  } else setMark(id, kind);
+}
+
+function loopSize(id: DeckId, dir: 1 | -1) {
+  const i = Math.max(0, Math.min(LOOP_SIZES.length - 1, loopIdx[id] + dir));
+  if (i === loopIdx[id]) return;
+  loopIdx[id] = i;
+  const d = getState().decks[id];
+  if (d.loop.active) scaleLoop(id, dir > 0 ? 2 : 0.5);
+  toast(`Deck ${id + 1} loop: ${LOOP_SIZES[i]} beat${LOOP_SIZES[i] === 1 ? "" : "s"}`);
+}
+
 function deckKey(id: DeckId, act: string, e: KeyboardEvent) {
   const pitch = getState().decks[id].pitch;
   if (e.shiftKey) {
     if (act === "slow") return setPitch(id, Math.max(-8, pitch - 0.2));
     if (act === "fast") return setPitch(id, Math.min(8, pitch + 0.2));
     if (act === "play" || act === "cue") return resetPitch(id);
-    if (act === "loop") return scaleLoop(id, 0.5);
-    if (act === "in") return scaleLoop(id, 2);
+    if (act === "loop") return loopSize(id, -1);
+    if (act === "sync") return loopSize(id, 1);
+    if (act === "back") return seekBars(id, -8);
+    if (act === "fwd") return seekBars(id, 8);
+    if (act === "low") return seekSection(id, -1);
+    if (act === "mid") return seekSection(id, 1);
+    if (act === "high") return seekDeck(id, 0);
+    if (act === "in" || act === "drop" || act === "out") return e.repeat ? undefined : markKey(id, MARK[act], true);
+    return;
   }
   switch (act) {
     case "play": return e.repeat ? undefined : togglePlay(id);
     case "cue": return e.repeat ? undefined : cueDown(id);
     case "sync": return e.repeat ? undefined : toggleSync(id);
-    case "loop": return e.repeat ? undefined : autoLoop(id, 4);
+    case "loop": return e.repeat ? undefined : autoLoop(id, LOOP_SIZES[loopIdx[id]]);
     case "slow": return bend(id, -1);
     case "fast": return bend(id, 1);
-    case "back": return seekDeck(id, Math.max(0, engine.position(id) - 8));
-    case "fwd": return seekDeck(id, engine.position(id) + 8);
+    case "back": return seekBars(id, -1);
+    case "fwd": return seekBars(id, 1);
     case "low": case "mid": case "high": return e.repeat ? undefined : kill(id, act);
-    case "in": case "drop": case "out": return e.repeat ? undefined : setMark(id, MARK[act]);
+    case "in": case "drop": case "out": return e.repeat ? undefined : markKey(id, MARK[act], false);
   }
 }
 
@@ -68,7 +120,8 @@ export function initKeys() {
   };
   const down = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    let k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.shiftKey && k in D2_SHIFT_ALIAS) k = D2_SHIFT_ALIAS[k];
     const s = getState();
     const step = e.shiftKey ? 0.25 : 0.08;
     let used = true;
