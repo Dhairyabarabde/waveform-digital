@@ -5,10 +5,12 @@ import { createFolder, deleteFolder, moveToFolder, playFolder } from "../folders
 import { useStore } from "../store";
 import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
 import { fmtDuration } from "../utils/format";
+import { splitStems } from "../stems";
 import { Btn, Cap, DECK_COLORS } from "./ui";
 
 function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loadedOn: DeckId[]; position: number; inQueueView: boolean }) {
   const busy = item.status === "queued" || item.status === "analysing";
+  const splitting = useStore((s) => s.split != null);
   return (
     <div
       draggable
@@ -23,7 +25,7 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
         const from = e.dataTransfer.getData("application/x-waveform-track");
         if (inQueueView && from) moveQueued(from, item.id);
       }}
-      className="group grid h-[30px] shrink-0 cursor-grab grid-cols-[minmax(0,1fr)_46px_62px_44px_108px] items-center gap-2 border-b border-line2 px-2 hover:bg-[#17171a] active:cursor-grabbing"
+      className="group grid h-[30px] shrink-0 cursor-grab grid-cols-[minmax(0,1fr)_46px_62px_44px_134px] items-center gap-2 border-b border-line2 px-2 hover:bg-[#17171a] active:cursor-grabbing"
       title={inQueueView ? "Drag to reorder, or onto a deck to load" : "Drag onto a deck to load"}
     >
       <div className="flex min-w-0 items-center gap-1.5">
@@ -66,6 +68,9 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
             {d + 1}
           </Btn>
         ))}
+        <Btn className="h-[20px] w-[22px] !px-0" disabled={busy || splitting} onClick={() => void splitStems(item.id)} title="AI stem split – make a Vocals file and an Instrumental file from this song (runs in your browser)">
+          ✂
+        </Btn>
         <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
           ✕
         </Btn>
@@ -80,6 +85,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
   const id1 = useStore((s) => s.decks[1].track?.id ?? null);
   const [q, setQ] = useState("");
   const queue = useStore((s) => s.queue);
+  const split = useStore((s) => s.split);
   const [view, setView] = useState<"all" | "queue">("all");
   const folders = useStore((s) => s.folders);
   const folderOf = useStore((s) => s.folderOf);
@@ -217,6 +223,11 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
         <Btn className="h-[20px]" active={view === "queue"} onClick={() => setView("queue")}>
           Up next ({queue.length})
         </Btn>
+        {split && (
+          <span className="mono truncate text-[9px] text-amber" title={split.stage}>
+            ✂ {split.stage} · {Math.round(split.progress * 100)}%
+          </span>
+        )}
         <div className="flex-1" />
         <Btn
           className="h-[20px]"
@@ -232,7 +243,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
           Pre-load next song
         </Btn>
       </div>
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_46px_62px_44px_108px] gap-2 border-b border-line2 px-2 py-1">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_46px_62px_44px_134px] gap-2 border-b border-line2 px-2 py-1">
         <span className="cap pl-[16px]">{view === "all" ? "Recently imported" : "Play order"}</span>
         <span className="cap text-right">Time</span>
         <span className="cap text-right">BPM</span>

@@ -110,6 +110,8 @@ export interface State {
   marks: Record<string, TrackMarks>;
   /** which direction is being previewed (the OUTGOING deck), null when not previewing */
   preview: DeckId | null;
+  /** AI stem split that is running right now */
+  split: { id: string; progress: number; stage: string } | null;
   /** seconds recorded so far, null when not recording */
   recording: number | null;
   /** beats visible in the scrolling waveforms */
@@ -137,6 +139,7 @@ export const useStore = create<State>(() => ({
   folder: "",
   marks: load<{ m: Record<string, TrackMarks> }>(MARKS_KEY, { m: {} }).m,
   preview: null,
+    split: null,
   recording: null,
   zoom: 16,
   toasts: [],

@@ -449,3 +449,8 @@ export function nudgeGrid(id: DeckId, ms: number) {
 export function setCrossfader(v: number) {
   useStore.setState({ crossfader: Math.max(-1, Math.min(1, v)) });
 }
+
+/** the original audio file of a library song (for stem splitting) */
+export async function getTrackBlob(trackId: string): Promise<Blob | null> {
+  return pendingFiles.get(trackId) ?? (await db.getBlob(trackId)) ?? null;
+}
