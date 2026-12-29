@@ -11,6 +11,7 @@ import { Toasts, TopBar } from "./components/TopBar";
 import { TransitionControls } from "./components/TransitionControls";
 import { WaveformPanel } from "./components/WaveformPanel";
 import { AuthModal } from "./components/AuthModal";
+import { onAuthChange } from "./lib/auth";
 
 const BASE_W = 1680;
 const BASE_H = 940;
@@ -45,12 +46,14 @@ export default function App() {
     initBindings();
     const offKeys = initKeys();
     void loadLibrary();
+    const offAuth = onAuthChange(() => void loadLibrary());
     // keep the browser from navigating to a file that is dropped outside a drop zone
     const stop = (e: DragEvent) => e.preventDefault();
     window.addEventListener("dragover", stop);
     window.addEventListener("drop", stop);
     return () => {
       offKeys();
+      offAuth();
       window.removeEventListener("dragover", stop);
       window.removeEventListener("drop", stop);
     };
