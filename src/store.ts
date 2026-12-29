@@ -50,6 +50,7 @@ const defaultSettings: AppSettings = {
   waveformStyle: "color",
   defaultPitchRange: 8,
   outputDeviceId: "default",
+  previewDeviceId: "default",
 };
 
 const defaultAutomix: AutomixSettings = {
