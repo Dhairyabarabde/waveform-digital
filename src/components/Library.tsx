@@ -282,7 +282,6 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
         <span className="cap text-right">Key</span>
         <span />
       </div>
-      </div>}
       {home ? (
         <div className={`min-h-0 flex-1 overflow-y-auto p-2 ${folderLayout === "grid" ? "grid grid-cols-2 content-start gap-2" : "flex flex-col gap-1"}`}>
           <button onClick={() => openFolder("")} {...dropInto("")} className={`group min-w-0 rounded-[5px] border border-line2 bg-[#151518] p-3 text-left transition hover:border-amber/50 hover:bg-[#19191d] ${folderLayout === "grid" ? "min-h-[88px]" : "flex items-center justify-between"}`}>
