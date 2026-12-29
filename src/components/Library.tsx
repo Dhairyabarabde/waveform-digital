@@ -37,7 +37,10 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
             {inQueueView && <span className="mono mr-1 text-amber">{position + 1}.</span>}
             {item.title}
           </div>
-          <div className="truncate text-[9.5px] text-mute">{item.artist ?? item.fileName}</div>
+          <div className="truncate text-[9.5px] text-mute">
+            {item.artist ?? item.fileName}
+            {item.source === "common" && <span className="mono ml-1.5 text-[8px] text-amber">COMMON</span>}
+          </div>
         </div>
       </div>
       <span className="mono text-right text-[10.5px] text-[#b8b8c0]">{fmtDuration(item.duration)}</span>
@@ -68,12 +71,16 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
             {d + 1}
           </Btn>
         ))}
-        <Btn className="h-[20px] w-[22px] !px-0" disabled={busy || splitting} onClick={() => void splitStems(item.id)} title="AI stem split – make a Vocals file and an Instrumental file from this song (runs in your browser)">
-          ✂
-        </Btn>
-        <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
-          ✕
-        </Btn>
+        {item.source !== "common" && (
+          <>
+            <Btn className="h-[20px] w-[22px] !px-0" disabled={busy || splitting} onClick={() => void splitStems(item.id)} title="AI stem split – make a Vocals file and an Instrumental file from this song (runs in your browser)">
+              ✂
+            </Btn>
+            <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
+              ✕
+            </Btn>
+          </>
+        )}
       </div>
     </div>
   );
