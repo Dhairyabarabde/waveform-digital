@@ -93,6 +93,9 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
   const id0 = useStore((s) => s.decks[0].track?.id ?? null);
   const id1 = useStore((s) => s.decks[1].track?.id ?? null);
   const [q, setQ] = useState("");
+  const [home, setHome] = useState(true);
+  const [folderLayout, setFolderLayout] = useState<"grid" | "list">(() => localStorage.getItem("waveform.library.folderLayout") === "list" ? "list" : "grid");
+  const changeFolderLayout = (next: "grid" | "list") => { setFolderLayout(next); localStorage.setItem("waveform.library.folderLayout", next); };
   const queue = useStore((s) => s.queue);
   const split = useStore((s) => s.split);
   const [view, setView] = useState<"all" | "queue">("all");
@@ -103,6 +106,8 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
   const openFolder = (name: string) => {
     useStore.setState({ folder: name });
     setView("all");
+    setHome(false);
+    setQ("");
   };
   const saveFolder = () => {
     createFolder(naming ?? "");
@@ -167,8 +172,11 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
         }}
       />
       <div className="flex items-center gap-2 border-b border-line2 px-2.5 py-2">
-        <Cap className="!text-[#d6d6da]">Library</Cap>
-        <span className="mono text-[10px] text-dim">{items.length}</span>
+        {home ? <Cap className="!text-[#d6d6da]">Library / Folders</Cap> : <>
+          <Btn className="h-[22px] shrink-0" onClick={() => { setHome(true); useStore.setState({ folder: "" }); setView("all"); setQ(""); }}>← Home</Btn>
+          <Cap className="!text-[#d6d6da]">{folder || "All tracks"}</Cap>
+        </>}
+        <span className="mono text-[10px] text-dim">{items.length} TRACKS</span>
         <div className="relative ml-1 min-w-0 flex-1">
           <input
             type="search"
@@ -189,7 +197,14 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
           {expanded ? "▼ Shrink" : "▲ Expand"}
         </Btn>
       </div>
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line2 px-2 py-1">
+      {home ? (
+        <div className="flex shrink-0 items-center gap-1 border-b border-line2 px-2 py-1">
+          <span className="cap mr-auto">YOUR COLLECTIONS</span>
+          <Btn className="h-[20px]" active={folderLayout === "grid"} onClick={() => changeFolderLayout("grid")} title="Grid view">▦ Grid</Btn>
+          <Btn className="h-[20px]" active={folderLayout === "list"} onClick={() => changeFolderLayout("list")} title="List view">☷ List</Btn>
+          {naming === null ? <Btn className="h-[20px]" onClick={() => setNaming("")}>+ New folder</Btn> : <input autoFocus value={naming} placeholder="Folder name · Enter" onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") saveFolder(); if (e.key === "Escape") setNaming(null); }} onBlur={saveFolder} className="h-[20px] w-[145px] rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none" />}
+        </div>
+      ) : <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line2 px-2 py-1">
         <span {...dropInto("")}>
           <Btn className="h-[20px] whitespace-nowrap" active={!folder} onClick={() => openFolder("")} title="Show every song. Drop a song here to take it out of its folder">
             All genres
@@ -232,8 +247,8 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
             </Btn>
           </>
         )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-line2 px-2 py-1">
+      </div>}
+      {!home && <div className="flex shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-line2 px-2 py-1">
         <Btn className="h-[20px]" active={view === "all"} onClick={() => setView("all")}>
           All songs
         </Btn>
@@ -259,15 +274,31 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
         <Btn className="h-[20px]" color="#58d69b" active={queue.length > 0} onClick={() => void preloadNext()} title="Load the next queued song onto the free deck">
           Pre-load next song
         </Btn>
-      </div>
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_46px_62px_44px_134px] gap-2 border-b border-line2 px-2 py-1">
+      </div>}
+      {!home && <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_46px_62px_44px_134px] gap-2 border-b border-line2 px-2 py-1">
         <span className="cap pl-[16px]">{view === "all" ? "Recently imported" : "Play order"}</span>
         <span className="cap text-right">Time</span>
         <span className="cap text-right">BPM</span>
         <span className="cap text-right">Key</span>
         <span />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      </div>}
+      {home ? (
+        <div className={`min-h-0 flex-1 overflow-y-auto p-2 ${folderLayout === "grid" ? "grid grid-cols-2 content-start gap-2" : "flex flex-col gap-1"}`}>
+          <button onClick={() => openFolder("")} {...dropInto("")} className={`group min-w-0 rounded-[5px] border border-line2 bg-[#151518] p-3 text-left transition hover:border-amber/50 hover:bg-[#19191d] ${folderLayout === "grid" ? "min-h-[88px]" : "flex items-center justify-between"}`}>
+            <div className="flex items-center gap-2"><span className="text-[22px] text-amber">▤</span><div><div className="text-[11px] font-semibold text-[#ededf0]">All tracks</div><div className="mono mt-1 text-[9px] text-dim">{items.length} SONGS</div></div></div>
+            <span className="mono text-[9px] text-dim">{folderLayout === "grid" ? "OPEN →" : "→"}</span>
+          </button>
+          {folders.map((name) => {
+            const count = items.filter((item) => folderOf[item.id] === name).length;
+            return <button key={name} onClick={() => openFolder(name)} {...dropInto(name)} className={`group min-w-0 rounded-[5px] border border-line2 bg-[#151518] p-3 text-left transition hover:border-amber/50 hover:bg-[#19191d] ${folderLayout === "grid" ? "min-h-[88px]" : "flex items-center justify-between"}`}>
+              <div className="flex min-w-0 items-center gap-2"><span className="text-[22px] text-[#a7a7af]">▰</span><div className="min-w-0"><div className="truncate text-[11px] font-semibold text-[#ededf0]">{name}</div><div className="mono mt-1 text-[9px] text-dim">{count} SONGS</div></div></div>
+              <span className="mono text-[9px] text-dim">{folderLayout === "grid" ? "OPEN →" : "→"}</span>
+            </button>;
+          })}
+          {!folders.length && <div className="col-span-2 flex min-h-[110px] flex-col items-center justify-center rounded-[5px] border border-dashed border-line2 text-center"><div className="text-[11px] text-[#c9c9cf]">No folders yet</div><div className="mt-1 text-[9px] text-dim">Create a folder or import a directory to organise your music.</div></div>}
+        </div>
+      ) : <div className="min-h-0 flex-1 overflow-y-auto">
         {shown.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
             <div className="text-[12px] font-semibold text-[#c9c9cf]">{view === "queue" && !queue.length ? "Nothing queued yet." : folder && !q ? "This folder is empty." : items.length ? "No tracks match your search." : "Your library is empty."}</div>
@@ -276,7 +307,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
         ) : (
           shown.map((it) => <Row key={it.id} inQueueView={view === "queue"} position={queue.indexOf(it.id)} item={it} loadedOn={([0, 1] as DeckId[]).filter((d) => (d === 0 ? id0 : id1) === it.id)} />)
         )}
-      </div>
+      </div>}
       {over && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[6px] border-2 border-dashed border-amber/70 bg-black/70 text-[12px] font-bold tracking-[0.18em] text-amber">
           DROP TO IMPORT INTO LIBRARY
