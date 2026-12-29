@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
+import { uploadPersonalFile } from "../lib/personalLibrary";
+import { getSession } from "../lib/auth";
 import type { DeckId, LibraryItem } from "../types";
-import { importFiles, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
+import { importFiles, loadLibrary, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
 import { createFolder, deleteFolder, moveToFolder, playFolder } from "../folders";
 import { useStore } from "../store";
 import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
@@ -39,7 +41,7 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
           </div>
           <div className="truncate text-[9.5px] text-mute">
             {item.artist ?? item.fileName}
-            {item.source === "common" && <span className="mono ml-1.5 text-[8px] text-amber">COMMON</span>}
+            {item.source === "common" && <span className="mono ml-1.5 text-[8px] text-amber">COMMON</span>}{item.source === "personal" && <span className="mono ml-1.5 text-[8px] text-[#7fb6ff]">CLOUD</span>}
           </div>
         </div>
       </div>
@@ -116,6 +118,8 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
     },
   });
   const [over, setOver] = useState(false);
+  const cloudRef = useRef<HTMLInputElement>(null);
+  const signedIn = !!getSession();
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
@@ -146,6 +150,11 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       }}
     >
       <input ref={fileRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={(e) => { importFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+      <input ref={cloudRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={async (e) => {
+        const files = Array.from(e.target.files ?? []); e.target.value = "";
+        for (const file of files) { try { await uploadPersonalFile(file); } catch (error) { console.error(error); } }
+        await loadLibrary();
+      }} />
       <input
         ref={dirRef}
         type="file"
@@ -169,6 +178,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
             className="h-[24px] w-full rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none placeholder:text-dim focus:border-amber/60"
           />
         </div>
+        {signedIn && <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => cloudRef.current?.click()} title="Upload to your private cloud library">+ Cloud</Btn>}
         <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => fileRef.current?.click()} title="Import audio files">
           + Import
         </Btn>
