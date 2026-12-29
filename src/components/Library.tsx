@@ -4,7 +4,7 @@ import { getSession } from "../lib/auth";
 import type { DeckId, LibraryItem } from "../types";
 import { importFiles, loadLibrary, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
 import { createFolder, deleteFolder, moveToFolder, playFolder } from "../folders";
-import { useStore } from "../store";
+import { toast, useStore } from "../store";
 import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
 import { fmtDuration } from "../utils/format";
 import { splitStems } from "../stems";
@@ -152,7 +152,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       <input ref={fileRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={(e) => { importFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
       <input ref={cloudRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={async (e) => {
         const files = Array.from(e.target.files ?? []); e.target.value = "";
-        for (const file of files) { try { await uploadPersonalFile(file); } catch (error) { console.error(error); } }
+        for (const file of files) { try { await uploadPersonalFile(file); } catch (error) { toast(error instanceof Error ? error.message : "Cloud upload failed.", "error"); } }
         await loadLibrary();
       }} />
       <input
