@@ -39,8 +39,10 @@ const env = (import.meta as ImportMeta & {
   env?: Record<string, string | undefined>;
 }).env;
 
-const projectUrl = env?.VITE_SUPABASE_URL?.replace(/\/+$/, "");
-const anonKey = env?.VITE_SUPABASE_ANON_KEY;
+// The publishable key is designed to be public in browser apps. Row-level
+// security and table grants restrict this client to reading published tracks.
+const projectUrl = (env?.VITE_SUPABASE_URL || "https://gvutxhymtftqvisjvfws.supabase.co").replace(/\/+$/, "");
+const anonKey = env?.VITE_SUPABASE_ANON_KEY || "sb_publishable_c7bWhhF8juANFE3vSd9C6Q_fQiqAoWq";
 const BUCKET = "common-music";
 
 export const isCloudLibraryConfigured = Boolean(projectUrl && anonKey);
