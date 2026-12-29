@@ -99,7 +99,7 @@ export async function loadLibrary() {
     for (const item of localItems) merged.set(item.id, item);
     for (const item of commonItems) merged.set(item.id, item);
     for (const item of personalItems) merged.set(item.id, item);
-    for (const item of s.library) if (!merged.has(item.id)) merged.set(item.id, item);
+    for (const item of s.library) if (!merged.has(item.id) && item.source !== "personal") merged.set(item.id, item);
     return { library: [...merged.values()].sort((a, b) => b.addedAt - a.addedAt) };
   });
 }
