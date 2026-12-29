@@ -7,6 +7,21 @@ import { clamp, dbToGain, lerp } from "./grid";
 
 let stopFns: (() => void)[] = [];
 let endTimer = 0;
+let previewContext: AudioContext | null = null;
+
+async function getPreviewContext(deviceId: string): Promise<AudioContext> {
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = previewContext ?? new AC({ latencyHint: "interactive" });
+  const sinkCtx = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+  if (sinkCtx.setSinkId) {
+    await sinkCtx.setSinkId(deviceId === "default" ? "" : deviceId);
+  } else if (deviceId !== "default") {
+    toast("This browser cannot route the preview to a separate output.", "error");
+  }
+  previewContext = ctx;
+  if (ctx.state !== "running") await ctx.resume();
+  return ctx;
+}
 
 export function stopPreview() {
   window.clearTimeout(endTimer);
@@ -18,6 +33,11 @@ export function stopPreview() {
     }
   }
   stopFns = [];
+  if (previewContext) {
+    const ctx = previewContext;
+    previewContext = null;
+    void ctx.close().catch(() => undefined);
+  }
   if (getState().preview != null) useStore.setState({ preview: null });
 }
 
@@ -32,8 +52,8 @@ export async function previewTransition(outId: DeckId) {
   const bufB = engine.getBuffer(inId);
   if (!dO.analysis || !dI.analysis || dO.status !== "ready" || dI.status !== "ready" || !bufA || !bufB)
     return toast("Load a song on both decks first.", "error");
-  const ctx = engine.ensure();
-  await engine.resume();
+  engine.ensure();
+  const ctx = await getPreviewContext(s.settings.previewDeviceId);
 
   const rateA = Math.max(0.05, engine.nominalRate(outId));
   const plan = planTransition({
