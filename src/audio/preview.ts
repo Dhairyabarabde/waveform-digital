@@ -12,15 +12,21 @@ let previewContext: AudioContext | null = null;
 async function getPreviewContext(deviceId: string): Promise<AudioContext> {
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = previewContext ?? new AC({ latencyHint: "interactive" });
-  const sinkCtx = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
-  if (sinkCtx.setSinkId) {
-    await sinkCtx.setSinkId(deviceId === "default" ? "" : deviceId);
-  } else if (deviceId !== "default") {
-    toast("This browser cannot route the preview to a separate output.", "error");
-  }
   previewContext = ctx;
-  if (ctx.state !== "running") await ctx.resume();
-  return ctx;
+  try {
+    const sinkCtx = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (sinkCtx.setSinkId) {
+      await sinkCtx.setSinkId(deviceId === "default" ? "" : deviceId);
+    } else if (deviceId !== "default") {
+      throw new Error("Separate output unsupported");
+    }
+    if (ctx.state !== "running") await ctx.resume();
+    return ctx;
+  } catch (error) {
+    if (previewContext === ctx) previewContext = null;
+    void ctx.close().catch(() => undefined);
+    throw error;
+  }
 }
 
 export function stopPreview() {
@@ -45,7 +51,6 @@ export async function previewTransition(outId: DeckId) {
   if (getState().preview != null) return stopPreview();
   const inId: DeckId = outId === 0 ? 1 : 0;
   const s = getState();
-  if (s.decks.some((d) => d.playing)) return toast("Pause both decks first, then press preview.", "error");
   const dO = s.decks[outId];
   const dI = s.decks[inId];
   const bufA = engine.getBuffer(outId);
@@ -53,7 +58,12 @@ export async function previewTransition(outId: DeckId) {
   if (!dO.analysis || !dI.analysis || dO.status !== "ready" || dI.status !== "ready" || !bufA || !bufB)
     return toast("Load a song on both decks first.", "error");
   engine.ensure();
-  const ctx = await getPreviewContext(s.settings.previewDeviceId);
+  let ctx: AudioContext;
+  try {
+    ctx = await getPreviewContext(s.settings.previewDeviceId);
+  } catch {
+    return toast("Could not open the headphone output. Check Settings and reconnect the device.", "error");
+  }
 
   const rateA = Math.max(0.05, engine.nominalRate(outId));
   const plan = planTransition({
