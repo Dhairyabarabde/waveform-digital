@@ -216,10 +216,14 @@ export interface AppSettings {
   waveformStyle: "color" | "mono";
   defaultPitchRange: number;
   outputDeviceId: string;
+  /** Separate output used only by the transition preview. */
+  previewDeviceId: string;
 }
 
 export interface LibraryItem {
   id: string;
+  source?: "common" | "personal";
+  audioUrl?: string;
   fileName: string;
   title: string;
   artist: string | null;

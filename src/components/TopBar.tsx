@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getSession, onAuthChange, refreshSession, signOut, isCommonLibraryAdmin, type WaveformSession } from "../lib/auth";
 import { engine } from "../audio/engine";
 import { setAutomixEnabled } from "../audio/runtime";
 import { useStore } from "../store";
@@ -39,7 +40,7 @@ function IconBtn({ children, onClick, title, active }: { children: React.ReactNo
   );
 }
 
-export function TopBar() {
+export function TopBar({ onAccount }: { onAccount: () => void }) {
   const enabled = useStore((s) => s.automix.enabled);
   const phase = useStore((s) => s.runtime.phase);
   const paused = useStore((s) => s.runtime.paused);
@@ -49,6 +50,18 @@ export function TopBar() {
   const recording = useStore((s) => s.recording);
   const [info, setInfo] = useState(engine.info());
   const [full, setFull] = useState(!!document.fullscreenElement);
+  const [session, setSession] = useState<WaveformSession | null>(getSession());
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    const sync = async () => {
+      const next = await refreshSession();
+      setSession(next);
+      setAdmin(next ? await isCommonLibraryAdmin() : false);
+    };
+    void sync();
+    const off = onAuthChange(() => void sync());
+    return off;
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setInfo(engine.info()), 800);
@@ -148,6 +161,20 @@ export function TopBar() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {session ? (
+            <>
+              <span className="mono max-w-[120px] truncate text-[9px] text-mute" title={session.user.email ?? ""}>
+                {admin ? "ADMIN · " : ""}{session.user.email}
+              </span>
+              <button type="button" onClick={() => void signOut()} className="btn-press h-[28px] rounded-[3px] border border-line bg-[#1a1a1e] px-2 text-[9px] font-semibold tracking-wider text-[#c9c9cf] hover:text-white">
+                SIGN OUT
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={onAccount} className="btn-press h-[28px] rounded-[3px] border border-amber/40 bg-amber/10 px-2.5 text-[9px] font-bold tracking-wider text-amber hover:bg-amber/15">
+              SIGN IN / SIGN UP
+            </button>
+          )}
           <IconBtn title="Settings" onClick={() => useStore.setState({ settingsOpen: true })}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
               <circle cx="8" cy="8" r="2.2" />

@@ -10,6 +10,8 @@ import { SettingsModal } from "./components/Settings";
 import { Toasts, TopBar } from "./components/TopBar";
 import { TransitionControls } from "./components/TransitionControls";
 import { WaveformPanel } from "./components/WaveformPanel";
+import { AuthModal } from "./components/AuthModal";
+import { onAuthChange } from "./lib/auth";
 
 const BASE_W = 1680;
 const BASE_H = 940;
@@ -39,16 +41,19 @@ function Stage({ children }: { children: ReactNode }) {
 
 export default function App() {
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   useEffect(() => {
     initBindings();
     const offKeys = initKeys();
     void loadLibrary();
+    const offAuth = onAuthChange(() => void loadLibrary());
     // keep the browser from navigating to a file that is dropped outside a drop zone
     const stop = (e: DragEvent) => e.preventDefault();
     window.addEventListener("dragover", stop);
     window.addEventListener("drop", stop);
     return () => {
       offKeys();
+      offAuth();
       window.removeEventListener("dragover", stop);
       window.removeEventListener("drop", stop);
     };
@@ -57,7 +62,7 @@ export default function App() {
   return (
     <Stage>
       <div className="flex h-full w-full flex-col gap-2 p-2">
-        <TopBar />
+        <TopBar onAccount={() => setAuthOpen(true)} />
         <div className="grid h-[348px] shrink-0 grid-cols-[minmax(0,1fr)_420px_minmax(0,1fr)] gap-2">
           <Deck id={0} />
           <Mixer />
@@ -78,6 +83,7 @@ export default function App() {
       </div>
       <SettingsModal />
       <Toasts />
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </Stage>
   );
 }

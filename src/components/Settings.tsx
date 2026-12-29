@@ -20,15 +20,46 @@ export function SettingsModal() {
   const open = useStore((s) => s.settingsOpen);
   const st = useStore((s) => s.settings);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceMessage, setDeviceMessage] = useState("");
   const sinkOk = engine.supportsSink();
 
+  const refreshDevices = async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      setDeviceMessage("Audio device detection is unavailable in this browser.");
+      return;
+    }
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      const outputs = list.filter((d) => d.kind === "audiooutput");
+      setDevices(outputs);
+      setDeviceMessage(outputs.some((d) => d.deviceId !== "default" && !d.label)
+        ? "Some device names are hidden. Click Allow device names."
+        : outputs.length <= 1 ? "No separate output detected. Connect Bluetooth headphones and refresh." : "");
+    } catch {
+      setDeviceMessage("Could not detect audio outputs.");
+    }
+  };
+
+  const allowDeviceNames = async () => {
+    try {
+      // Microphone permission can unlock named audio outputs on browsers that hide them.
+      // Immediately stop the temporary stream; it is never used or recorded.
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Unavailable");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream.getTracks().forEach((track) => track.stop());
+      await refreshDevices();
+    } catch {
+      setDeviceMessage("Permission not granted. Check browser microphone permission, then refresh.");
+    }
+  };
+
   useEffect(() => {
-    if (!open || !sinkOk || !navigator.mediaDevices?.enumerateDevices) return;
-    navigator.mediaDevices
-      .enumerateDevices()
-      .then((d) => setDevices(d.filter((x) => x.kind === "audiooutput")))
-      .catch(() => undefined);
-  }, [open, sinkOk]);
+    if (!open) return;
+    void refreshDevices();
+    const media = navigator.mediaDevices;
+    media?.addEventListener?.("devicechange", refreshDevices);
+    return () => media?.removeEventListener?.("devicechange", refreshDevices);
+  }, [open]);
 
   if (!open) return null;
   const close = () => useStore.setState({ settingsOpen: false });
@@ -47,7 +78,12 @@ export function SettingsModal() {
           </Btn>
         </div>
 
-        <Row label="Audio output" hint={sinkOk ? `Route the master output to a specific device. Engine: ${info.sampleRate ? info.sampleRate + " Hz" : "not started"}, ~${info.latencyMs.toFixed(0)} ms latency.` : "This browser always uses the system default output device."}>
+        <div className="flex items-center gap-2 py-2">
+          <Btn className="h-7 px-3" onClick={() => void refreshDevices()}>Refresh devices</Btn>
+          <Btn className="h-7 px-3" onClick={() => void allowDeviceNames()}>Allow device names</Btn>
+        </div>
+        {deviceMessage && <div className="text-[10.5px] text-mute">{deviceMessage}</div>}
+        <Row label="Audio output" hint={sinkOk ? `Choose your laptop speakers for the master. Engine: ${info.sampleRate ? info.sampleRate + " Hz" : "not started"}, ~${info.latencyMs.toFixed(0)} ms latency.` : "This browser always uses the system default output device."}>
           {sinkOk ? (
             <select
               value={st.outputDeviceId}
@@ -59,7 +95,27 @@ export function SettingsModal() {
                 .filter((d) => d.deviceId !== "default")
                 .map((d, i) => (
                   <option key={d.deviceId} value={d.deviceId}>
-                    {d.label || `Output ${i + 1}`}
+                    {d.label || `Unnamed audio output ${i + 1}`}
+                  </option>
+                ))}
+            </select>
+          ) : (
+            <span className="mono text-[11px] text-mute">System default</span>
+          )}
+        </Row>
+        <Row label="Transition preview output" hint={sinkOk ? "Choose your Bluetooth headphones for live transition preview." : "Separate audio outputs are not supported by this browser."}>
+          {sinkOk ? (
+            <select
+              value={st.previewDeviceId}
+              onChange={(e) => setSettings({ previewDeviceId: e.target.value })}
+              className="h-7 max-w-[220px] rounded-[3px] border border-line bg-[#1a1a1e] px-2 text-[11px] text-white outline-none"
+            >
+              <option value="default">System default</option>
+              {devices
+                .filter((d) => d.deviceId !== "default")
+                .map((d, i) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Unnamed audio output ${i + 1}`}
                   </option>
                 ))}
             </select>

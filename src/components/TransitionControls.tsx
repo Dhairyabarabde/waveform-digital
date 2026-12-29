@@ -46,7 +46,7 @@ export function TransitionControls() {
               key={d}
               className="h-[20px] !px-2 !text-[9px]"
               active={preview === d}
-              title="Listen to the transition (with your marks) before using it. Pause both decks first."
+              title="Preview the transition privately while the live mix keeps playing."
               onClick={() => (preview === d ? stopPreview() : void previewTransition(d))}
             >
               {preview === d ? "■ STOP" : `▶ ${d + 1}→${d === 0 ? 2 : 1}`}
