@@ -161,6 +161,20 @@ export function TopBar({ onAccount }: { onAccount: () => void }) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {session ? (
+            <>
+              <span className="mono max-w-[120px] truncate text-[9px] text-mute" title={session.user.email ?? ""}>
+                {admin ? "ADMIN · " : ""}{session.user.email}
+              </span>
+              <button type="button" onClick={() => void signOut()} className="btn-press h-[28px] rounded-[3px] border border-line bg-[#1a1a1e] px-2 text-[9px] font-semibold tracking-wider text-[#c9c9cf] hover:text-white">
+                SIGN OUT
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={onAccount} className="btn-press h-[28px] rounded-[3px] border border-amber/40 bg-amber/10 px-2.5 text-[9px] font-bold tracking-wider text-amber hover:bg-amber/15">
+              SIGN IN / SIGN UP
+            </button>
+          )}
           <IconBtn title="Settings" onClick={() => useStore.setState({ settingsOpen: true })}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
               <circle cx="8" cy="8" r="2.2" />
