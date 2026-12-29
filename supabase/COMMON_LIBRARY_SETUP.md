@@ -4,7 +4,7 @@
 
 Create a Supabase project, then open **SQL Editor** and run:
 
-`migrations/20261230000000_common_music.sql`
+`migrations/20261229193741_common_music_catalogue.sql`
 
 This creates the read-only catalogue table and the public audio bucket.
 
@@ -29,11 +29,11 @@ Set `is_published = false` to keep a row hidden, then change it to `true` when r
 
 ## 3. Connect WAVEFORM
 
-Add these values to the Vercel project's Environment Variables and to your local `.env` file:
+The WAVEFORM project is already connected to this Supabase project in the cloud-library client. If you fork the app or use another Supabase project, add these values to Vercel Environment Variables and your local `.env` file:
 
 - `VITE_SUPABASE_URL` — Project URL
-- `VITE_SUPABASE_ANON_KEY` — publishable/anon key
+- `VITE_SUPABASE_ANON_KEY` — publishable key (safe for browser use)
 
-Redeploy after setting the Vercel variables.
+Redeploy after setting the Vercel variables. The current app has the project URL and publishable key as public defaults, so a separate Vercel variable setup is not required for this connected project.
 
 **Never put a Supabase secret/service-role key in the browser or in Vercel's `VITE_*` variables.** The app only needs the public anon key because database row-level security allows public reads and does not allow browser writes.
