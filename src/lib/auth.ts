@@ -86,7 +86,7 @@ export async function signOut() {
   const session = getSession();
   if (session?.access_token) {
     try {
-      await authRequest("logout", undefined, session.access_token);
+      await authRequest("logout", {}, session.access_token);
     } catch {
       // Clear the local session even if the remote token has expired.
     }
