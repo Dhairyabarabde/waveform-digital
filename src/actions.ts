@@ -6,6 +6,7 @@ import { fileId, isAudioFile, prepareTrack } from "./audio/trackLoader";
 import { createFolder, moveToFolder } from "./folders";
 import { db, type TrackRecord } from "./lib/db";
 import { fetchCommonAudio, fetchCommonTracks, isCloudLibraryConfigured } from "./lib/cloudLibrary";
+import { fetchPersonalAudio, fetchPersonalTracks, deletePersonalTrack } from "./lib/personalLibrary";
 import { emptyDeck, getState, patchDeck, toast, useStore } from "./store";
 
 const stripExt = (n: string) => n.replace(/\.[a-z0-9]{2,5}$/i, "");
@@ -50,6 +51,7 @@ export async function loadLibrary() {
   recs.sort((a, b) => b.addedAt - a.addedAt);
   const localItems = recs.map(libFromRecord);
   let commonItems: LibraryItem[] = [];
+  let personalItems: LibraryItem[] = [];
 
   if (isCloudLibraryConfigured) {
     try {
@@ -78,10 +80,25 @@ export async function loadLibrary() {
     }
   }
 
+  try {
+    const personalTracks = await fetchPersonalTracks();
+    personalItems = personalTracks.map((track) => ({
+      id: `personal:${track.id}`, source: "personal", audioUrl: track.storage_path,
+      fileName: track.file_name, title: track.title, artist: track.artist,
+      duration: track.duration, bpm: track.bpm, bpmUncertain: track.bpm_uncertain,
+      key: track.key, keyName: track.key_name, keyUncertain: track.key_uncertain,
+      energy: track.energy, size: track.size_bytes, addedAt: Date.parse(track.created_at) || Date.now(),
+      status: "ready", progress: 1,
+    }));
+  } catch (e) {
+    toast(e instanceof Error ? `Personal library: ${e.message}` : "Could not load personal library.", "error");
+  }
+
   useStore.setState((s) => {
     const merged = new Map<string, LibraryItem>();
     for (const item of localItems) merged.set(item.id, item);
     for (const item of commonItems) merged.set(item.id, item);
+    for (const item of personalItems) merged.set(item.id, item);
     for (const item of s.library) if (!merged.has(item.id)) merged.set(item.id, item);
     return { library: [...merged.values()].sort((a, b) => b.addedAt - a.addedAt) };
   });
@@ -172,7 +189,15 @@ export function importFiles(files: File[]): number {
 }
 
 export async function removeFromLibrary(id: string) {
-  if (getState().library.find((item) => item.id === id)?.source === "common") return;
+  const item = getState().library.find((entry) => entry.id === id);
+  if (item?.source === "common") return;
+  if (item?.source === "personal" && item.audioUrl) {
+    try {
+      await deletePersonalTrack(id.replace(/^personal:/, ""), item.audioUrl);
+      useStore.setState((s) => ({ library: s.library.filter((i) => i.id !== id), queue: s.queue.filter((q) => q !== id) }));
+    } catch (e) { toast(e instanceof Error ? e.message : "Could not remove personal track.", "error"); }
+    return;
+  }
   pendingFiles.delete(id);
   useStore.setState((s) => ({ library: s.library.filter((i) => i.id !== id), queue: s.queue.filter((q) => q !== id) }));
   await db.remove(id);
@@ -266,6 +291,10 @@ export async function loadLibraryTrackToDeck(id: DeckId, trackId: string) {
   const item = getState().library.find((i) => i.id === trackId);
   if (!item) return;
   let blob = pendingFiles.get(trackId) ?? (await db.getBlob(trackId));
+  if (!blob && item.source === "personal" && item.audioUrl) {
+    try { blob = await fetchPersonalAudio(item.audioUrl); }
+    catch (e) { toast(e instanceof Error ? e.message : "Could not fetch this personal track.", "error"); return; }
+  }
   if (!blob && item.source === "common" && item.audioUrl) {
     try {
       blob = await fetchCommonAudio(item.audioUrl);
