@@ -216,6 +216,8 @@ export interface AppSettings {
   waveformStyle: "color" | "mono";
   defaultPitchRange: number;
   outputDeviceId: string;
+  /** Separate output used only by the transition preview. */
+  previewDeviceId: string;
 }
 
 export interface LibraryItem {
