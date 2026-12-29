@@ -1,7 +1,6 @@
--- WAVEFORM common music catalogue.
--- Run this once in Supabase SQL Editor.
--- Browser clients can read published catalogue rows only. Manage uploads and rows
--- from the Supabase Dashboard / SQL Editor; do not add client write policies.
+-- WAVEFORM shared Common Music catalogue.
+-- Public clients can read published catalogue rows and stream public audio.
+-- Catalogue changes and audio uploads are managed from the Supabase Dashboard.
 
 create table if not exists public.common_tracks (
   id uuid primary key default gen_random_uuid(),
@@ -10,9 +9,9 @@ create table if not exists public.common_tracks (
   album text,
   file_name text not null,
   storage_path text not null unique,
-  size_bytes bigint not null default 0,
-  duration double precision,
-  bpm double precision,
+  size_bytes bigint not null default 0 check (size_bytes >= 0),
+  duration double precision check (duration is null or duration >= 0),
+  bpm double precision check (bpm is null or bpm > 0),
   bpm_uncertain boolean not null default true,
   key text,
   key_name text,
@@ -24,6 +23,9 @@ create table if not exists public.common_tracks (
 
 alter table public.common_tracks enable row level security;
 
+revoke all on table public.common_tracks from anon, authenticated;
+grant select on table public.common_tracks to anon, authenticated;
+
 drop policy if exists "Anyone can read published common tracks" on public.common_tracks;
 create policy "Anyone can read published common tracks"
   on public.common_tracks
@@ -31,8 +33,6 @@ create policy "Anyone can read published common tracks"
   to anon, authenticated
   using (is_published = true);
 
--- Public read is intentional for the shared Common Library.
--- No browser upload, update, or delete policies are created.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'common-music',
