@@ -67,6 +67,26 @@ export function SettingsModal() {
             <span className="mono text-[11px] text-mute">System default</span>
           )}
         </Row>
+        <Row label="Transition preview output" hint={sinkOk ? "Route the existing transition preview to headphones, separately from the master speakers." : "Separate audio outputs are not supported by this browser."}>
+          {sinkOk ? (
+            <select
+              value={st.previewDeviceId}
+              onChange={(e) => setSettings({ previewDeviceId: e.target.value })}
+              className="h-7 max-w-[220px] rounded-[3px] border border-line bg-[#1a1a1e] px-2 text-[11px] text-white outline-none"
+            >
+              <option value="default">System default</option>
+              {devices
+                .filter((d) => d.deviceId !== "default")
+                .map((d, i) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Output ${i + 1}`}
+                  </option>
+                ))}
+            </select>
+          ) : (
+            <span className="mono text-[11px] text-mute">System default</span>
+          )}
+        </Row>
 
         <Row label="Crossfader curve" hint="Smooth = equal-power blend, Linear = straight volume ramp, Cut = sharp scratch curve.">
           {(["smooth", "linear", "sharp"] as const).map((c) => (
