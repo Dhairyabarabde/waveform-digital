@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getSession, onAuthChange, refreshSession, signOut, isCommonLibraryAdmin, type WaveformSession } from "../lib/auth";
 import { engine } from "../audio/engine";
 import { setAutomixEnabled } from "../audio/runtime";
 import { useStore } from "../store";
@@ -39,7 +40,7 @@ function IconBtn({ children, onClick, title, active }: { children: React.ReactNo
   );
 }
 
-export function TopBar() {
+export function TopBar({ onAccount }: { onAccount: () => void }) {
   const enabled = useStore((s) => s.automix.enabled);
   const phase = useStore((s) => s.runtime.phase);
   const paused = useStore((s) => s.runtime.paused);
@@ -49,6 +50,18 @@ export function TopBar() {
   const recording = useStore((s) => s.recording);
   const [info, setInfo] = useState(engine.info());
   const [full, setFull] = useState(!!document.fullscreenElement);
+  const [session, setSession] = useState<WaveformSession | null>(getSession());
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    const sync = async () => {
+      const next = await refreshSession();
+      setSession(next);
+      setAdmin(next ? await isCommonLibraryAdmin() : false);
+    };
+    void sync();
+    const off = onAuthChange(() => void sync());
+    return off;
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setInfo(engine.info()), 800);
