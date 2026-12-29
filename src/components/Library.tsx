@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from "react";
+import { uploadPersonalFile } from "../lib/personalLibrary";
+import { getSession } from "../lib/auth";
 import type { DeckId, LibraryItem } from "../types";
-import { importFiles, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
+import { importFiles, loadLibrary, loadLibraryTrackToDeck, removeFromLibrary } from "../actions";
 import { createFolder, deleteFolder, moveToFolder, playFolder } from "../folders";
-import { useStore } from "../store";
+import { toast, useStore } from "../store";
 import { autoArrange, moveQueued, preloadNext, toggleQueued } from "../queue";
 import { fmtDuration } from "../utils/format";
 import { splitStems } from "../stems";
@@ -37,7 +39,10 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
             {inQueueView && <span className="mono mr-1 text-amber">{position + 1}.</span>}
             {item.title}
           </div>
-          <div className="truncate text-[9.5px] text-mute">{item.artist ?? item.fileName}</div>
+          <div className="truncate text-[9.5px] text-mute">
+            {item.artist ?? item.fileName}
+            {item.source === "common" && <span className="mono ml-1.5 text-[8px] text-amber">COMMON</span>}{item.source === "personal" && <span className="mono ml-1.5 text-[8px] text-[#7fb6ff]">CLOUD</span>}
+          </div>
         </div>
       </div>
       <span className="mono text-right text-[10.5px] text-[#b8b8c0]">{fmtDuration(item.duration)}</span>
@@ -68,12 +73,16 @@ function Row({ item, loadedOn, position, inQueueView }: { item: LibraryItem; loa
             {d + 1}
           </Btn>
         ))}
-        <Btn className="h-[20px] w-[22px] !px-0" disabled={busy || splitting} onClick={() => void splitStems(item.id)} title="AI stem split – make a Vocals file and an Instrumental file from this song (runs in your browser)">
-          ✂
-        </Btn>
-        <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
-          ✕
-        </Btn>
+        {item.source !== "common" && (
+          <>
+            <Btn className="h-[20px] w-[22px] !px-0" disabled={busy || splitting} onClick={() => void splitStems(item.id)} title="AI stem split – make a Vocals file and an Instrumental file from this song (runs in your browser)">
+              ✂
+            </Btn>
+            <Btn className="h-[20px] w-[22px] !px-0 hover:!text-[#ff7a64]" onClick={() => void removeFromLibrary(item.id)} title="Remove from library">
+              ✕
+            </Btn>
+          </>
+        )}
       </div>
     </div>
   );
@@ -109,6 +118,8 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
     },
   });
   const [over, setOver] = useState(false);
+  const cloudRef = useRef<HTMLInputElement>(null);
+  const signedIn = !!getSession();
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
@@ -139,6 +150,11 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
       }}
     >
       <input ref={fileRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={(e) => { importFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+      <input ref={cloudRef} type="file" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac" className="hidden" onChange={async (e) => {
+        const files = Array.from(e.target.files ?? []); e.target.value = "";
+        for (const file of files) { try { await uploadPersonalFile(file); } catch (error) { toast(error instanceof Error ? error.message : "Cloud upload failed.", "error"); } }
+        await loadLibrary();
+      }} />
       <input
         ref={dirRef}
         type="file"
@@ -162,6 +178,7 @@ export function Library({ expanded, onToggle }: { expanded: boolean; onToggle: (
             className="h-[24px] w-full rounded-[3px] border border-line bg-[#0c0c0e] px-2 text-[11px] text-white outline-none placeholder:text-dim focus:border-amber/60"
           />
         </div>
+        {signedIn && <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => cloudRef.current?.click()} title="Upload to your private cloud library">+ Cloud</Btn>}
         <Btn className="h-[24px] shrink-0 whitespace-nowrap" onClick={() => fileRef.current?.click()} title="Import audio files">
           + Import
         </Btn>

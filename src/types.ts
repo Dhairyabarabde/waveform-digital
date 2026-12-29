@@ -222,6 +222,8 @@ export interface AppSettings {
 
 export interface LibraryItem {
   id: string;
+  source?: "common" | "personal";
+  audioUrl?: string;
   fileName: string;
   title: string;
   artist: string | null;
