@@ -5,6 +5,7 @@ import { alignPhaseNow } from "./audio/sync";
 import { fileId, isAudioFile, prepareTrack } from "./audio/trackLoader";
 import { createFolder, moveToFolder } from "./folders";
 import { db, type TrackRecord } from "./lib/db";
+import { fetchCommonAudio, fetchCommonTracks, isCloudLibraryConfigured } from "./lib/cloudLibrary";
 import { emptyDeck, getState, patchDeck, toast, useStore } from "./store";
 
 const stripExt = (n: string) => n.replace(/\.[a-z0-9]{2,5}$/i, "");
@@ -47,10 +48,42 @@ function libFromRecord(r: TrackRecord): LibraryItem {
 export async function loadLibrary() {
   const recs = await db.allTracks();
   recs.sort((a, b) => b.addedAt - a.addedAt);
-  const items = recs.map(libFromRecord);
+  const localItems = recs.map(libFromRecord);
+  let commonItems: LibraryItem[] = [];
+
+  if (isCloudLibraryConfigured) {
+    try {
+      const tracks = await fetchCommonTracks();
+      commonItems = tracks.map((track) => ({
+        id: track.id,
+        source: "common",
+        audioUrl: track.audioUrl,
+        fileName: track.fileName,
+        title: track.title,
+        artist: track.artist,
+        duration: track.duration,
+        bpm: track.bpm,
+        bpmUncertain: track.bpmUncertain,
+        key: track.key,
+        keyName: track.keyName,
+        keyUncertain: track.keyUncertain,
+        energy: track.energy,
+        size: track.size,
+        addedAt: track.addedAt,
+        status: "ready",
+        progress: 1,
+      }));
+    } catch (e) {
+      toast(e instanceof Error ? `Common library: ${e.message}` : "Could not load the common library.", "error");
+    }
+  }
+
   useStore.setState((s) => {
-    const have = new Set(s.library.map((i) => i.id));
-    return { library: [...s.library, ...items.filter((i) => !have.has(i.id))] };
+    const merged = new Map<string, LibraryItem>();
+    for (const item of localItems) merged.set(item.id, item);
+    for (const item of commonItems) merged.set(item.id, item);
+    for (const item of s.library) if (!merged.has(item.id)) merged.set(item.id, item);
+    return { library: [...merged.values()].sort((a, b) => b.addedAt - a.addedAt) };
   });
 }
 
@@ -139,6 +172,7 @@ export function importFiles(files: File[]): number {
 }
 
 export async function removeFromLibrary(id: string) {
+  if (getState().library.find((item) => item.id === id)?.source === "common") return;
   pendingFiles.delete(id);
   useStore.setState((s) => ({ library: s.library.filter((i) => i.id !== id), queue: s.queue.filter((q) => q !== id) }));
   await db.remove(id);
@@ -202,7 +236,11 @@ export async function loadBlobToDeck(id: DeckId, blob: Blob, fileName: string, t
       pitchRange: st.settings.defaultPitchRange,
     });
     engine.seek(id, cue);
-    patchLib(trackId, libFromRecord(prep.record));
+    const existingItem = getState().library.find((item) => item.id === trackId);
+    patchLib(trackId, {
+      ...libFromRecord(prep.record),
+      ...(existingItem?.source ? { source: existingItem.source, audioUrl: existingItem.audioUrl } : {}),
+    });
     pendingFiles.delete(trackId);
   } catch (e) {
     if (token === loadTokens[id]) {
@@ -227,7 +265,15 @@ export async function loadFileToDeck(id: DeckId, file: File) {
 export async function loadLibraryTrackToDeck(id: DeckId, trackId: string) {
   const item = getState().library.find((i) => i.id === trackId);
   if (!item) return;
-  const blob = pendingFiles.get(trackId) ?? (await db.getBlob(trackId));
+  let blob = pendingFiles.get(trackId) ?? (await db.getBlob(trackId));
+  if (!blob && item.source === "common" && item.audioUrl) {
+    try {
+      blob = await fetchCommonAudio(item.audioUrl);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not fetch this common track.", "error");
+      return;
+    }
+  }
   if (!blob) {
     toast("The original file is no longer stored in this browser.", "error");
     return;
